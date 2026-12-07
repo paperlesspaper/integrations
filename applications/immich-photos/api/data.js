@@ -173,7 +173,9 @@ function dateFilter(value, endOfDay = false) {
 
 function searchBody(query) {
   const body = {
-    type: "IMAGE",
+    filter: {
+      type: { eq: "IMAGE" }
+    },
     size: 1,
     withExif: true,
   };
@@ -183,23 +185,29 @@ function searchBody(query) {
   const visibility = stringValue(query.visibility || "timeline");
 
   if (albumIds.length) {
-    body.albumIds = albumIds;
+    body.filter.albumIds = {
+      any: albumIds
+    };
   }
 
   if (isEnabled(query.onlyFavorites)) {
-    body.isFavorite = true;
+    body.filter.isFavorite = { eq: true };
   }
 
   if (visibility && visibility !== "all") {
-    body.visibility = visibility;
+    body.filter.visibility = { eq: visibility };
   }
 
-  if (takenAfter) {
-    body.takenAfter = takenAfter;
-  }
+  if (takenAfter || takenBefore) {
+    body.filter.takenAt = {}
 
-  if (takenBefore) {
-    body.takenBefore = takenBefore;
+    if (takenAfter) {
+      body.filter.takenAt.gt = takenAfter;
+    }
+
+    if (takenBefore) {
+      body.filter.takenAt.lt = takenBefore;
+    }
   }
 
   return body;
@@ -212,7 +220,7 @@ async function findAsset(baseUrl, query) {
   if (selection === "newest" || selection === "oldest") {
     const response = await fetchJson(baseUrl, "/search/metadata", query.apiKey, {
       ...body,
-      order: selection === "oldest" ? "asc" : "desc",
+      orderBy: { direction: selection === "oldest" ? "asc" : "desc" },
       page: 1,
     });
     const items = Array.isArray(response?.assets?.items) ? response.assets.items : [];
