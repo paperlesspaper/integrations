@@ -221,7 +221,6 @@ async function findAsset(baseUrl, query) {
     const response = await fetchJson(baseUrl, "/search/metadata", query.apiKey, {
       ...body,
       orderBy: { direction: selection === "oldest" ? "asc" : "desc" },
-      page: 1,
     });
     const items = Array.isArray(response?.assets?.items) ? response.assets.items : [];
     if (!items.length) {
