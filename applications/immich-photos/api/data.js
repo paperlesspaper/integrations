@@ -12,6 +12,15 @@ function isEnabled(value) {
   return value === true || value === "true" || value === "1";
 }
 
+function integerValue(value) {
+  const number = Number(value);
+  if (!Number.isInteger(number)) {
+    return 0;
+  }
+
+  return Math.max(0, number);
+}
+
 function normalizeImmichBaseUrl(input) {
   const raw = stringValue(input);
   if (!raw) {
@@ -173,33 +182,47 @@ function dateFilter(value, endOfDay = false) {
 
 function searchBody(query) {
   const body = {
-    type: "IMAGE",
+    filter: {
+      type: { eq: "IMAGE" }
+    },
     size: 1,
     withExif: true,
   };
   const albumIds = uuidList(query.albumId);
   const takenAfter = dateFilter(query.takenAfter);
   const takenBefore = dateFilter(query.takenBefore, true);
+  const imagesFromDays = integerValue(query.imagesFromDays);
   const visibility = stringValue(query.visibility || "timeline");
 
   if (albumIds.length) {
-    body.albumIds = albumIds;
+    body.filter.albumIds = {
+      any: albumIds
+    };
   }
 
   if (isEnabled(query.onlyFavorites)) {
-    body.isFavorite = true;
+    body.filter.isFavorite = { eq: true };
   }
 
   if (visibility && visibility !== "all") {
-    body.visibility = visibility;
+    body.filter.visibility = { eq: visibility };
   }
 
-  if (takenAfter) {
-    body.takenAfter = takenAfter;
-  }
+  if (takenAfter || takenBefore || imagesFromDays) {
+    body.filter.takenAt = {};
 
-  if (takenBefore) {
-    body.takenBefore = takenBefore;
+    if (takenAfter) {
+      body.filter.takenAt.gt = takenAfter;
+    } else if (imagesFromDays) {
+      const date = new Date();
+      date.setDate(date.getDate() - imagesFromDays);
+
+      body.filter.takenAt.gt = date.toISOString();
+    }
+
+    if (takenBefore) {
+      body.filter.takenAt.lt = takenBefore;
+    }
   }
 
   return body;
@@ -212,8 +235,7 @@ async function findAsset(baseUrl, query) {
   if (selection === "newest" || selection === "oldest") {
     const response = await fetchJson(baseUrl, "/search/metadata", query.apiKey, {
       ...body,
-      order: selection === "oldest" ? "asc" : "desc",
-      page: 1,
+      orderBy: { direction: selection === "oldest" ? "asc" : "desc" },
     });
     const items = Array.isArray(response?.assets?.items) ? response.assets.items : [];
     if (!items.length) {

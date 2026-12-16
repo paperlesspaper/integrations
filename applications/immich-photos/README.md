@@ -23,6 +23,7 @@ Shows a random, newest, or oldest photo from an Immich server on a paperlesspape
 - `onlyFavorites`: limits results to favorite assets.
 - `visibility`: `timeline`, `archive`, `hidden`, or `all`.
 - `takenAfter` and `takenBefore`: optional date filters, for example `2024-01-01`.
+- `imagesFromDays`: optional number of days to keep images from, unless `takenAfter` is set.
 - `imageSize`: `preview`, `thumbnail`, `fullsize`, or `original`. `preview` is the best default for ePaper rendering.
 - `fit`: `cover` fills the frame; `contain` shows the complete image.
 - `preferEdited`: asks Immich for the edited version when available.
