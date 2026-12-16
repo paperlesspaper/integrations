@@ -12,6 +12,15 @@ function isEnabled(value) {
   return value === true || value === "true" || value === "1";
 }
 
+function integerValue(value) {
+  const number = Number(value);
+  if (!Number.isInteger(number)) {
+    return 0;
+  }
+
+  return Math.max(0, number);
+}
+
 function normalizeImmichBaseUrl(input) {
   const raw = stringValue(input);
   if (!raw) {
@@ -182,6 +191,7 @@ function searchBody(query) {
   const albumIds = uuidList(query.albumId);
   const takenAfter = dateFilter(query.takenAfter);
   const takenBefore = dateFilter(query.takenBefore, true);
+  const imagesFromDays = integerValue(query.imagesFromDays);
   const visibility = stringValue(query.visibility || "timeline");
 
   if (albumIds.length) {
@@ -198,11 +208,16 @@ function searchBody(query) {
     body.filter.visibility = { eq: visibility };
   }
 
-  if (takenAfter || takenBefore) {
-    body.filter.takenAt = {}
+  if (takenAfter || takenBefore || imagesFromDays) {
+    body.filter.takenAt = {};
 
     if (takenAfter) {
       body.filter.takenAt.gt = takenAfter;
+    } else if (imagesFromDays) {
+      const date = new Date();
+      date.setDate(date.getDate() - imagesFromDays);
+
+      body.filter.takenAt.gt = date.toISOString();
     }
 
     if (takenBefore) {
