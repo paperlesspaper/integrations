@@ -205,12 +205,147 @@ function searchBody(query) {
   return body;
 }
 
+function isValidationError(error) {
+  return /validation/i.test(String(error?.message || ""));
+}
+
+// Older Immich servers (and some hosted forks) reject the newer `visibility`
+// search field with "Validation failed". Retry once without it.
+async function searchJson(baseUrl, path, apiKey, body) {
+  try {
+    return await fetchJson(baseUrl, path, apiKey, body);
+  } catch (error) {
+    if (body.visibility && isValidationError(error)) {
+      const { visibility, ...fallbackBody } = body;
+      return fetchJson(baseUrl, path, apiKey, fallbackBody);
+    }
+    throw error;
+  }
+}
+
+const dayMs = 24 * 60 * 60 * 1000;
+
+function civilDateParts(date, timeZone) {
+  let formatter;
+  try {
+    formatter = new Intl.DateTimeFormat("en-CA", {
+      timeZone: stringValue(timeZone) || "UTC",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    });
+  } catch {
+    throw new Error(`Invalid time zone: ${timeZone}`);
+  }
+  const parts = Object.fromEntries(
+    formatter.formatToParts(date).map((part) => [part.type, part.value]),
+  );
+  return { year: Number(parts.year), month: Number(parts.month), day: Number(parts.day) };
+}
+
+function parseCivilDate(value) {
+  const raw = stringValue(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+  if (!match) {
+    throw new Error(`Sequence start must look like 2027-01-01, got: ${raw}`);
+  }
+  return { year: Number(match[1]), month: Number(match[2]), day: Number(match[3]) };
+}
+
+function utcDay({ year, month, day }) {
+  return Date.UTC(year, month - 1, day);
+}
+
+// Days between the sequence start and "today" in the configured time zone.
+export function dailyIndex({ sequenceStart, timeZone, count, now = new Date() }) {
+  if (!count) {
+    return 0;
+  }
+  const today = civilDateParts(now, timeZone);
+  const start = stringValue(sequenceStart)
+    ? parseCivilDate(sequenceStart)
+    : { year: today.year, month: 1, day: 1 };
+  const days = Math.round((utcDay(today) - utcDay(start)) / dayMs);
+  return ((days % count) + count) % count;
+}
+
+function sortKey(asset, sortBy) {
+  if (sortBy === "fileName") {
+    return stringValue(asset.originalFileName).toLowerCase();
+  }
+  return (
+    stringValue(asset?.exifInfo?.dateTimeOriginal) ||
+    stringValue(asset.localDateTime) ||
+    stringValue(asset.fileCreatedAt) ||
+    stringValue(asset.createdAt)
+  );
+}
+
+export function sortForSequence(assets, sortBy = "takenAt") {
+  return [...assets].sort((a, b) => {
+    const ka = sortKey(a, sortBy);
+    const kb = sortKey(b, sortBy);
+    if (ka !== kb) {
+      return ka < kb ? -1 : 1;
+    }
+    const fa = stringValue(a.originalFileName);
+    const fb = stringValue(b.originalFileName);
+    if (fa !== fb) {
+      return fa < fb ? -1 : 1;
+    }
+    return String(a.id) < String(b.id) ? -1 : 1;
+  });
+}
+
+async function allMatchingAssets(baseUrl, query, body) {
+  const pageSize = 1000;
+  const maxPages = 20;
+  const assets = [];
+  let page = 1;
+
+  while (page && page <= maxPages) {
+    const response = await searchJson(baseUrl, "/search/metadata", query.apiKey, {
+      ...body,
+      size: pageSize,
+      order: "asc",
+      page,
+    });
+    const items = Array.isArray(response?.assets?.items) ? response.assets.items : [];
+    assets.push(...items);
+    const next = Number(response?.assets?.nextPage);
+    page = items.length === pageSize && next ? next : 0;
+  }
+
+  return assets;
+}
+
 async function findAsset(baseUrl, query) {
   const selection = stringValue(query.selection || "random");
   const body = searchBody(query);
 
+  if (selection === "daily") {
+    const assets = sortForSequence(
+      await allMatchingAssets(baseUrl, query, body),
+      stringValue(query.sortBy) || "takenAt",
+    );
+    if (!assets.length) {
+      throw new Error("No matching Immich photos were found.");
+    }
+    const index = dailyIndex({
+      sequenceStart: query.sequenceStart,
+      timeZone: query.timeZone || "Europe/Berlin",
+      count: assets.length,
+    });
+    return {
+      asset: assets[index],
+      matchCount: assets.length,
+      total: assets.length,
+      sequenceIndex: index + 1,
+    };
+  }
+
   if (selection === "newest" || selection === "oldest") {
-    const response = await fetchJson(baseUrl, "/search/metadata", query.apiKey, {
+    const response = await searchJson(baseUrl, "/search/metadata", query.apiKey, {
       ...body,
       order: selection === "oldest" ? "asc" : "desc",
       page: 1,
@@ -226,7 +361,7 @@ async function findAsset(baseUrl, query) {
     };
   }
 
-  const items = await fetchJson(baseUrl, "/search/random", query.apiKey, body);
+  const items = await searchJson(baseUrl, "/search/random", query.apiKey, body);
   if (!Array.isArray(items) || items.length === 0) {
     throw new Error("No matching Immich photos were found.");
   }
@@ -301,6 +436,7 @@ function shapePhoto(asset, album, imageDataUrl, match) {
     imageDataUrl,
     matchCount: match.matchCount,
     total: match.total,
+    sequenceIndex: match.sequenceIndex,
     updatedAt: new Date().toISOString(),
   };
 }
