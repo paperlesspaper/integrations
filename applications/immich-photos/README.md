@@ -1,6 +1,6 @@
 # Immich Photos
 
-Shows a random, newest, or oldest photo from an Immich server on a paperlesspaper display.
+Shows a random, newest, oldest, or day-by-day photo from an Immich server on a paperlesspaper display.
 
 ## Links
 
@@ -18,7 +18,10 @@ Shows a random, newest, or oldest photo from an Immich server on a paperlesspape
 
 - `serverUrl`: Immich server base URL, with or without `/api`.
 - `apiKey`: Immich personal API key. Use a key that can read and view assets. `original` and some `fullsize` images may require download permission.
-- `selection`: `random`, `newest`, or `oldest`.
+- `selection`: `random`, `newest`, `oldest`, or `daily`. `daily` sorts the matching photos in a fixed order and shows one per day, so every photo appears exactly once before the sequence starts again (for example 365 photos for one year).
+- `sequenceStart`: only for `daily`; the date that shows the first photo, for example `2027-01-01`. Blank means 1 January of the current year.
+- `sortBy`: only for `daily`; `takenAt` (capture date) or `fileName`.
+- `timeZone`: only for `daily`; IANA time zone that decides when the day changes, default `Europe/Berlin`.
 - `albumId`: optional Immich album UUID. Comma-separated IDs are accepted by the API adapter, although the generated form is a single text field.
 - `onlyFavorites`: limits results to favorite assets.
 - `visibility`: `timeline`, `archive`, `hidden`, or `all`.
@@ -45,7 +48,7 @@ When `serverUrl` or `apiKey` are blank, the local server and screenshot generato
 
 ## Notes
 
-The API adapter uses Immich's `POST /search/random` and `POST /search/metadata` endpoints, then fetches the selected asset through `GET /assets/{id}/thumbnail` or `GET /assets/{id}/original`. The render page receives a data URL for the selected image so the final `<img>` tag does not contain the Immich API key.
+The API adapter uses Immich's `POST /search/random` and `POST /search/metadata` endpoints, then fetches the selected asset (the `daily` mode pages through all matching assets with `POST /search/metadata`, sorts them and picks the entry for today). If the server rejects the newer `visibility` search field with "Validation failed" (older Immich versions), the adapter retries once without it. It through `GET /assets/{id}/thumbnail` or `GET /assets/{id}/original`. The render page receives a data URL for the selected image so the final `<img>` tag does not contain the Immich API key.
 
 ## Language Support
 
