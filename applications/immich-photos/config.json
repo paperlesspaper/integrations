@@ -1,14 +1,17 @@
 {
   "name": "Immich Photos",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "status": "alpha",
-  "description": "Shows a random, newest, or oldest photo from an Immich server.",
+  "description": "Shows a random, newest, oldest, or day-by-day photo from an Immich server.",
   "renderPage": "./render.html",
   "icon": "./assets/icon.png",
   "nativeSettings": {
     "serverUrl": "",
     "apiKey": "",
     "selection": "random",
+    "sequenceStart": "",
+    "sortBy": "takenAt",
+    "timeZone": "Europe/Berlin",
     "albumId": "",
     "onlyFavorites": false,
     "visibility": "timeline",
@@ -94,9 +97,34 @@
         "enum": [
           "random",
           "newest",
-          "oldest"
+          "oldest",
+          "daily"
         ],
-        "default": "random"
+        "default": "random",
+        "description": "daily shows the photos one per day in a fixed order, so every photo appears once before the sequence repeats."
+      },
+      "sequenceStart": {
+        "type": "string",
+        "title": "Sequence start",
+        "description": "Only for daily: the date that shows the first photo, such as 2027-01-01. Blank means 1 January of the current year.",
+        "default": "",
+        "format": "date"
+      },
+      "sortBy": {
+        "type": "string",
+        "title": "Sequence order",
+        "description": "Only for daily: order photos by capture date or by file name.",
+        "enum": [
+          "takenAt",
+          "fileName"
+        ],
+        "default": "takenAt"
+      },
+      "timeZone": {
+        "type": "string",
+        "title": "Time zone",
+        "description": "Only for daily: IANA time zone that decides when the day changes, such as Europe/Berlin.",
+        "default": "Europe/Berlin"
       },
       "albumId": {
         "type": "string",
