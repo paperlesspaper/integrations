@@ -38,7 +38,7 @@ OpenIntegration screen for showing a photo from a public iCloud shared album. It
 
 ## Settings
 
-- `albumUrl`: public iCloud shared album URL, or the token from the share URL
+- `albumUrl`: public iCloud shared album URL (`www.icloud.com/sharedalbum/#…` or, for albums created in iOS/macOS 27 or later, `photos.icloud.com/shared/album/…`), or the token from a `sharedalbum` URL
 - `selection`: `random` or `number`
 - `photoNumber`: 1-based photo position when `selection` is `number`
 - `fit`: `cover` or `contain`

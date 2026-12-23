@@ -412,7 +412,112 @@ async function resolveImageUrl({ token, photo, webstreamData, originCandidates, 
   return { imageUrl, resolvedOrigin };
 }
 
+// Albums created in iOS/macOS 27 or later use photos.icloud.com links and CloudKit instead of sharedstreams.
+const CLOUDKIT_PATH = '/database/1/com.apple.photos.cloud/production';
+const CLOUDKIT_PAGE_SIZE = 100;
+
+export function extractCloudKitAlbumId(input) {
+  return String(input || '').match(/^\s*https:\/\/photos\.icloud\.com\/shared\/album\/([\w-]+)/)?.[1];
+}
+
+async function postCloudKit(url, payload, fetchImpl) {
+  const response = await fetchImpl(url, {
+    method: 'POST',
+    cache: 'no-store',
+    signal: AbortSignal.timeout(20_000),
+    headers: { 'content-type': 'text/plain', origin: 'https://photos.icloud.com' },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    throw new Error(`Apple shared album request failed (${response.status})`);
+  }
+  return response.json();
+}
+
+function cloudKitPhotos(records) {
+  const masters = new Map(
+    records.filter((record) => record.recordType === 'CPLMaster').map((record) => [record.recordName, record.fields]),
+  );
+  const imageUrl = (fields) =>
+    ['resJPEGMed', 'resJPEGLarge', 'resJPEGFull', 'resOriginal']
+      // Browsers cannot display HEIC originals.
+      .filter((size) => !/hei[cf]/i.test(fields?.[`${size}FileType`]?.value || ''))
+      .map((size) => fields?.[`${size}Res`]?.value?.downloadURL)
+      .find(Boolean)
+      ?.replace('${f}', 'photo.jpg');
+
+  return records.flatMap(({ recordType, recordName, fields }) => {
+    if (recordType !== 'CPLAsset' || fields.isHidden?.value || fields.isDeleted?.value) {
+      return [];
+    }
+    const master = masters.get(fields.masterRef?.value?.recordName);
+    if (!/hei[cf]|jpe?g|png|webp/i.test(master?.itemType?.value || '')) {
+      return []; // Videos
+    }
+    const url = imageUrl(fields) || imageUrl(master);
+    const date = fields.assetDate?.value;
+    return url ? [{ guid: recordName, createdAt: date ? new Date(date).toISOString() : undefined, imageUrl: url }] : [];
+  });
+}
+
+export async function loadCloudKitAlbum(id, fetchImpl = fetch) {
+  const resolved = await postCloudKit(
+    `https://ckdatabasews.icloud.com${CLOUDKIT_PATH}/public/records/resolve?remapEnums=true`,
+    { shortGUIDs: [{ value: id }] },
+    fetchImpl,
+  );
+  const album = resolved.results?.[0];
+  const access = album?.anonymousPublicAccess;
+  if (!access?.token) {
+    throw new Error('This album is not open to anyone with the link. Check its sharing options in Photos.');
+  }
+
+  const { origin } = new URL(access.databasePartition);
+  const params = new URLSearchParams({
+    remapEnums: 'true',
+    sharing_url_key: id,
+    publicAccessAuthToken: access.token,
+  });
+  const records = [];
+  for (let start = 0; ; start += CLOUDKIT_PAGE_SIZE) {
+    const page = await postCloudKit(
+      `${origin}${CLOUDKIT_PATH}/shared/records/query?${params}`,
+      {
+        query: {
+          recordType: 'CPLAssetAndMasterByAddedDate',
+          filterBy: [
+            { fieldName: 'startRank', comparator: 'EQUALS', fieldValue: { value: start, type: 'INT64' } },
+            { fieldName: 'direction', comparator: 'EQUALS', fieldValue: { value: 'ASCENDING', type: 'STRING' } },
+          ],
+        },
+        zoneID: album.zoneID,
+        resultsLimit: CLOUDKIT_PAGE_SIZE * 2, // Each photo has an asset and a master record.
+      },
+      fetchImpl,
+    );
+    records.push(...(page.records || []));
+    if (!page.records?.length) {
+      break;
+    }
+  }
+
+  const photos = cloudKitPhotos(records);
+  if (photos.length === 0) {
+    throw new Error('Album feed loaded, but no photos were discovered.');
+  }
+  return { photos, origin };
+}
+
 export default async function handler({ query }) {
+  const albumId = extractCloudKitAlbumId(
+    query.token || query.albumUrl || process.env.APPLE_PHOTOS_SHARED_ALBUM_URL,
+  );
+  if (albumId) {
+    const { photos, origin } = await loadCloudKitAlbum(albumId);
+    const { photo, index } = pickPhoto(photos, query);
+    return { ...photo, index, total: photos.length, token: albumId, origin };
+  }
+
   const token =
     extractTokenFromInput(query.token || query.albumUrl || '') ||
     extractTokenFromInput(process.env.APPLE_PHOTOS_SHARED_ALBUM_URL || '');
