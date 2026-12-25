@@ -19,6 +19,7 @@ const curatedAssets = {
   "MATIC-USD": { name: "Polygon", category: "crypto", unit: "USD" },
   "LTC-USD": { name: "Litecoin", category: "crypto", unit: "USD" },
   "BCH-USD": { name: "Bitcoin Cash", category: "crypto", unit: "USD" },
+  "XNO-USD": { name: "Nano", category: "crypto", unit: "USD" },
 
   "EURUSD=X": { name: "EUR/USD", category: "currencies", unit: "USD" },
   "GBPUSD=X": { name: "GBP/USD", category: "currencies", unit: "USD" },
