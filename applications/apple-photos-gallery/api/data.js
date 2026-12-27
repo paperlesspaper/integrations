@@ -1,34 +1,36 @@
 import crypto from 'node:crypto';
+import { fetchCloudKitAlbum } from './lib/cloudkit.js';
 
 const tokenToOriginCache = new Map();
 
-function extractTokenFromInput(input) {
-  const trimmed = String(input || '').trim();
-  if (!trimmed) {
-    return '';
+function parseAlbum(input) {
+  let token = input;
+  // Only infer the service from the length for bare keys. A full link identifies it.
+  let cloudKit = input.length >= 20;
+  if (input.includes('/')) {
+    const url = URL.parse(/^https?:\/\//i.test(input) ? input : `https://${input}`);
+    const parts = url?.pathname.split('/').filter(Boolean) || [];
+    if (url?.hostname === 'photos.icloud.com' && parts[0] === 'shared') {
+      // Some links arrive as /shared//<key>. Ignore any photo navigation after the key.
+      if (parts[1] === 'album') {
+        token = parts[2] || url.searchParams.get('guid');
+      } else if (parts.length === 2) {
+        token = parts[1];
+      } else {
+        throw new Error('ALBUM_INVALID_LINK');
+      }
+      cloudKit = true;
+    } else if (['www.icloud.com', 'icloud.com'].includes(url?.hostname) && parts[0] === 'sharedalbum') {
+      token = url.hash.slice(1).split(/[;/?]/)[0];
+      cloudKit = false;
+    } else {
+      throw new Error('ALBUM_INVALID_LINK');
+    }
   }
-
-  if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
-    return trimmed;
+  if (!token || !/^[a-zA-Z0-9_-]{1,128}$/.test(token)) {
+    throw new Error('ALBUM_INVALID_LINK');
   }
-
-  const url = new URL(trimmed);
-  if (url.hash && url.hash.length > 1) {
-    return url.hash.slice(1);
-  }
-
-  const parts = url.pathname.split('/').filter(Boolean);
-  if (
-    url.hostname.endsWith('icloud.com') &&
-    parts[0] === 'sharedalbum' &&
-    parts.length <= 2
-  ) {
-    throw new Error(
-      'The iCloud shared album URL is missing its # token. Paste only B1d5Uzl7VAmYnH, or encode # as %23 when using albumUrl in a browser URL.',
-    );
-  }
-
-  return parts[parts.length - 1] || '';
+  return { token, cloudKit };
 }
 
 function parseOriginsCsv(value) {
@@ -306,8 +308,8 @@ async function tryFetchJson(url, redirectDepth = 0) {
   }
 
   if (!postResponse.ok) {
-    const text = await postResponse.text().catch(() => '');
-    throw new Error(`Apple shared album request failed (${postResponse.status}): ${text.slice(0, 200)}`);
+    if (postResponse.status === 404) throw new Error('ALBUM_NOT_FOUND');
+    throw new Error('ALBUM_REQUEST_FAILED');
   }
 
   return { data: await postResponse.json(), finalUrl: url };
@@ -370,10 +372,6 @@ async function fetchAlbum(token) {
   }
 
   const photos = collectPhotoGuids(webstreamData);
-  if (photos.length === 0) {
-    throw new Error('Album feed loaded, but no photos were discovered.');
-  }
-
   return { photos, webstreamData, originCandidates, resolvedOrigin };
 }
 
@@ -413,32 +411,22 @@ async function resolveImageUrl({ token, photo, webstreamData, originCandidates, 
 }
 
 export default async function handler({ query }) {
-  const token =
-    extractTokenFromInput(query.token || query.albumUrl || '') ||
-    extractTokenFromInput(process.env.APPLE_PHOTOS_SHARED_ALBUM_URL || '');
-
-  if (!token) {
-    throw new Error('Missing albumUrl/token. Provide a public iCloud shared album URL or token.');
-  }
-
-  const album = await fetchAlbum(token);
+  const input = String(query.token || '').trim() || String(query.albumUrl || '').trim() ||
+    String(process.env.APPLE_PHOTOS_SHARED_ALBUM_URL || '').trim();
+  const { token, cloudKit } = parseAlbum(input);
+  const album = cloudKit ? await fetchCloudKitAlbum(token) : await fetchAlbum(token);
+  if (!album.photos.length) throw new Error('ALBUM_EMPTY');
   const { photo, index } = pickPhoto(album.photos, query);
-  const { imageUrl, resolvedOrigin } = await resolveImageUrl({
-    token,
-    photo,
-    webstreamData: album.webstreamData,
-    originCandidates: album.originCandidates,
-    resolvedOrigin: album.resolvedOrigin,
-  });
+  const asset = cloudKit ? photo : await resolveImageUrl({ token, photo, ...album });
 
   return {
-    imageUrl,
+    imageUrl: asset.imageUrl,
     guid: photo.guid,
     caption: photo.caption,
     createdAt: photo.createdAt,
     index,
     total: album.photos.length,
-    token,
-    origin: resolvedOrigin || album.resolvedOrigin,
+    ...(cloudKit ? {} : { token }),
+    origin: asset.resolvedOrigin || album.resolvedOrigin,
   };
 }

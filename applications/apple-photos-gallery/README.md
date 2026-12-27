@@ -1,7 +1,7 @@
 ---
 slug: apple-photos-gallery
 name: Apple Photos Gallery
-version: 0.1.0
+version: 0.2.0
 description: Shows a random or numbered image from a public Apple Photos shared album.
 renderPage: ./render.html
 configUrl: /apple-photos-gallery/config.json
@@ -35,6 +35,19 @@ OpenIntegration screen for showing a photo from a public iCloud shared album. It
 - `/apple-photos-gallery/`
 - `/apple-photos-gallery/config.json`
 - `/apple-photos-gallery/api/data`
+
+## Sharing an album
+
+Paste the complete link from Photos. No Apple account or password is needed.
+
+- For newer albums, allow anyone with the link to view the album without approval. Use **Copy Album Link** (`https://photos.icloud.com/shared/album/<key>/`).
+- For older albums, enable **Public Website** and copy the URL including its fragment (`https://www.icloud.com/sharedalbum/#<token>`). Links with a locale such as `/sharedalbum/de-de/#<token>` also work.
+
+Check the link in a private browser window while signed out of iCloud. Treat it as sensitive because anyone with the link can see the album. See [Apple’s sharing instructions](https://support.apple.com/en-us/108314).
+
+The integration uses Apple's web endpoints for CloudKit and legacy SharedStreams. Newer albums are numbered by capture date, newest first. Hidden, deleted and video items are skipped. The frame prefers a JPEG rendition so HEIC images can be displayed. Older albums retain their existing order.
+
+The renderer posts the album link to `./api/data` as JSON. For direct API requests, send `albumUrl` or `token`. If you use GET, encode the entire album URL including the `#` as a query parameter. An empty setting uses the optional server variable `APPLE_PHOTOS_SHARED_ALBUM_URL`.
 
 ## Settings
 
