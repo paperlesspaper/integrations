@@ -12,8 +12,8 @@
         width: 100vw;
         height: 100vh;
         padding: 0;
-        background: var(--photo-bg, #050505);
-        color: #fff;
+        background: var(--pp-bg);
+        color: var(--pp-fg);
         overflow: hidden;
       }
 
@@ -22,19 +22,21 @@
         height: 100%;
         display: block;
         object-position: center;
-        background: var(--photo-bg, #050505);
+        background: var(--pp-bg);
       }
 
       .photo-overlay {
         position: absolute;
         left: 0;
-        right: 0;
         bottom: 0;
-        padding: clamp(14px, 3.4vw, 40px);
+        box-sizing: border-box;
+        max-width: 100%;
+        padding: clamp(10px, 1.6vw, 24px) clamp(14px, 2.2vw, 32px);
         display: none;
-        gap: 8px;
+        gap: 4px;
         flex-direction: column;
-        background: linear-gradient(to top, rgba(0, 0, 0, 0.72), rgba(0, 0, 0, 0));
+        background: var(--pp-bg);
+        border-left: clamp(5px, 0.7vw, 10px) solid var(--pp-accent);
       }
 
       .photo-overlay.is-visible {
@@ -43,6 +45,10 @@
 
       .photo-caption {
         max-width: 64ch;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
         margin: 0;
         font-size: clamp(1.15rem, 2.4vw, 2.4rem);
         line-height: 1.16;
@@ -50,13 +56,17 @@
         overflow-wrap: break-word;
       }
 
+      .photo-caption:empty {
+        display: none;
+      }
+
       .photo-meta {
         margin: 0;
         display: flex;
         flex-wrap: wrap;
         gap: 10px;
-        color: rgba(255, 255, 255, 0.78);
-        font-size: clamp(0.82rem, 1.3vw, 1.18rem);
+        font-size: clamp(0.9rem, 1.5vw, 1.3rem);
+        font-weight: 600;
         line-height: 1.25;
       }
 
@@ -67,7 +77,9 @@
         place-items: center;
         padding: 24px;
         text-align: center;
-        color: #fff;
+        background: var(--pp-bg);
+        color: var(--pp-fg);
+        overflow-wrap: anywhere;
       }
 
       .photo-status h1 {
@@ -79,23 +91,24 @@
       .photo-status p {
         max-width: 58ch;
         margin: 0 auto;
-        color: rgba(255, 255, 255, 0.76);
+        color: var(--pp-fg);
         font-size: clamp(1rem, 2vw, 1.4rem);
         line-height: 1.35;
       }
     </style>
   </head>
   <body>
+    <div id="website-has-loading-element"></div>
     <main class="photo-screen">
-      <img class="photo-image" id="photo-image" alt="">
+      <img class="photo-image" id="photo-image" alt="" referrerpolicy="no-referrer">
       <section class="photo-overlay" id="photo-overlay" aria-label="">
         <p class="photo-caption" id="photo-caption"></p>
         <p class="photo-meta" id="photo-meta"></p>
       </section>
       <section class="photo-status" id="photo-status">
         <div>
-          <h1>${escapeHtml(t("title"))}</h1>
-          <p>${escapeHtml(t("loading"))}</p>
+          <h1 data-i18n="title"></h1>
+          <p data-i18n="loading"></p>
         </div>
       </section>
     </main>
@@ -106,6 +119,7 @@
           getSettings,
           getQuerySettings,
           mergeSettings,
+          applyColorTheme,
           escapeHtml,
           markLoading,
           markReady,
@@ -113,6 +127,11 @@
         } = window.PaperlessOpenIntegration;
 
         const defaultMessages = {
+          "ALBUM_INVALID_LINK": "Paste the full link copied from the shared iCloud album.",
+          "ALBUM_NOT_FOUND": "iCloud couldn’t find this album. Copy the link again and check that it still works.",
+          "ALBUM_ACCESS_REQUIRED": "This album requires approval or sign-in. Use an album anyone with the link can view.",
+          "ALBUM_EMPTY": "No viewable photos were found in this album.",
+          "ALBUM_REQUEST_FAILED": "iCloud couldn’t load the album. Please try again later.",
           "loading": "Loading...",
           "updated": "Updated",
           "from": "from",
@@ -227,16 +246,12 @@
             return t("apiFailed", { status: response.status });
           }
 
+          // The CLI returns plain text stacks, the integration server returns JSON.
+          let message = text.split("\n")[0].replace(/^Error:\s*/, "");
           try {
-            const parsed = JSON.parse(text);
-            if (parsed.error) {
-              return parsed.error;
-            }
-          } catch {
-            // The CLI returns plain text stacks for API errors.
-          }
-
-          return text.split("\n")[0].replace(/^Error:\s*/, "");
+            message = JSON.parse(text).error || message;
+          } catch {}
+          return message.startsWith("ALBUM_") ? t(message) : message;
         }
 
         function showError(error) {
@@ -284,14 +299,6 @@
         let renderRequest = 0;
         const handledUpdateEvents = new WeakSet();
 
-        function applyBackgroundColor(value) {
-          const mode = value === "light" ? "light" : "dark";
-          const background = mode === "light" ? "#fff" : "#050505";
-          document.documentElement.style.setProperty("--photo-bg", background);
-          document.body.style.background = background;
-          return mode;
-        }
-
         async function renderPayload(payload, event) {
           if (event && typeof event === "object") {
             handledUpdateEvents.add(event);
@@ -300,20 +307,28 @@
           try {
             markLoading?.();
             await loadMessages(payload);
+            if (request !== renderRequest) return;
             showLoading();
 
             const settings = restoreICloudFragment(
               mergeSettings(defaults, getSettings(payload), getQuerySettings()),
             );
-            settings.color = applyBackgroundColor(settings.color);
-            const params = new URLSearchParams(settings);
-            const response = await fetch(`./api/data?${params.toString()}`, { cache: "no-store" });
+            applyColorTheme(settings.color, { defaultTheme: defaults.color });
+            const { albumUrl, token, selection, photoNumber } = settings;
+            const response = await fetch("./api/data", {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ albumUrl, token, selection, photoNumber }),
+              cache: "no-store",
+              referrerPolicy: "no-referrer",
+            });
 
             if (!response.ok) {
               throw new Error(await readApiError(response));
             }
 
             const photo = await response.json();
+            if (request !== renderRequest) return;
             const image = document.getElementById("photo-image");
             const status = document.getElementById("photo-status");
             const overlay = document.getElementById("photo-overlay");

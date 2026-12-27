@@ -1,4 +1,9 @@
 {
+  "ALBUM_INVALID_LINK": "Collez le lien complet de l’album partagé iCloud.",
+  "ALBUM_NOT_FOUND": "iCloud ne trouve pas cet album. Copiez à nouveau le lien et vérifiez qu’il fonctionne toujours.",
+  "ALBUM_ACCESS_REQUIRED": "Cet album nécessite une autorisation ou une connexion. Utilisez un album accessible à toute personne disposant du lien.",
+  "ALBUM_EMPTY": "Cet album ne contient aucune photo à afficher.",
+  "ALBUM_REQUEST_FAILED": "Impossible de charger l’album iCloud. Réessayez plus tard.",
   "loading": "Chargement...",
   "updated": "Mis à jour",
   "from": "depuis",

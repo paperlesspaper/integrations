@@ -1,4 +1,9 @@
 {
+  "ALBUM_INVALID_LINK": "Paste the full link copied from the shared iCloud album.",
+  "ALBUM_NOT_FOUND": "iCloud couldn’t find this album. Copy the link again and check that it still works.",
+  "ALBUM_ACCESS_REQUIRED": "This album requires approval or sign-in. Use an album anyone with the link can view.",
+  "ALBUM_EMPTY": "No viewable photos were found in this album.",
+  "ALBUM_REQUEST_FAILED": "iCloud couldn’t load the album. Please try again later.",
   "loading": "Loading...",
   "updated": "Updated",
   "from": "from",
