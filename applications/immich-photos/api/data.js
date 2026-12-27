@@ -205,6 +205,83 @@ function searchBody(query) {
   return body;
 }
 
+// With flat albumIds, /search/random only returns assets owned by the API key's
+// user (or timeline partners). The structured filter (Immich 3.2+) searches the
+// whole album instead, including photos added by other members.
+async function findRandomAlbumAsset(baseUrl, query, body) {
+  if (!(await supportsSearchFilter(baseUrl, query))) {
+    return findRandomAlbumAssetFromList(baseUrl, query, body);
+  }
+
+  const filter = {
+    albumIds: { all: body.albumIds },
+    type: { eq: body.type },
+    trashedAt: { eq: null }, // the structured filter includes trashed assets by default
+  };
+
+  if (body.isFavorite) {
+    filter.isFavorite = { eq: true };
+  }
+
+  if (body.visibility) {
+    filter.visibility = { eq: body.visibility };
+  }
+
+  if (body.takenAfter || body.takenBefore) {
+    filter.takenAt = {
+      ...(body.takenAfter && { gte: body.takenAfter }),
+      ...(body.takenBefore && { lte: body.takenBefore }),
+    };
+  }
+
+  const items = await fetchJson(baseUrl, "/search/random", query.apiKey, {
+    size: 1,
+    withExif: true,
+    filter,
+  });
+  if (!Array.isArray(items) || items.length === 0) {
+    throw new Error("No matching Immich photos were found.");
+  }
+
+  return { asset: items[0], matchCount: items.length, total: undefined };
+}
+
+async function supportsSearchFilter(baseUrl, query) {
+  const { major, minor } = await fetchGetJson(baseUrl, "/server/version", query.apiKey);
+  return major > 3 || (major === 3 && minor >= 2);
+}
+
+// Fallback for older servers: list the album, then pick one asset.
+async function findRandomAlbumAssetFromList(baseUrl, query, body) {
+  const ids = [];
+  let page = 1;
+
+  while (page) {
+    const response = await fetchJson(baseUrl, "/search/metadata", query.apiKey, {
+      ...body,
+      withExif: false,
+      size: 1000,
+      page,
+    });
+    ids.push(...(response?.assets?.items || []).map((item) => item.id));
+    const nextPage = Number(response?.assets?.nextPage);
+    page = nextPage > page ? nextPage : 0;
+  }
+
+  const uniqueIds = [...new Set(ids)];
+  if (!uniqueIds.length) {
+    throw new Error("No matching Immich photos were found.");
+  }
+
+  const id = uniqueIds[Math.floor(Math.random() * uniqueIds.length)];
+
+  return {
+    asset: await fetchGetJson(baseUrl, `/assets/${encodeURIComponent(id)}`, query.apiKey),
+    matchCount: uniqueIds.length,
+    total: uniqueIds.length,
+  };
+}
+
 async function findAsset(baseUrl, query) {
   const selection = stringValue(query.selection || "random");
   const body = searchBody(query);
@@ -224,6 +301,10 @@ async function findAsset(baseUrl, query) {
       matchCount: response.assets.count || items.length,
       total: response.assets.total,
     };
+  }
+
+  if (body.albumIds) {
+    return findRandomAlbumAsset(baseUrl, query, body);
   }
 
   const items = await fetchJson(baseUrl, "/search/random", query.apiKey, body);
