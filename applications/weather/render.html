@@ -320,6 +320,7 @@
 
       .forecast-date {
         flex-direction: column;
+        justify-content: center;
         align-items: flex-start;
       }
 
@@ -341,6 +342,7 @@
 
       .forecast-temperature {
         flex-direction: column;
+        justify-content: center;
         align-items: flex-end;
         text-align: right;
       }
@@ -531,10 +533,21 @@
         }
 
         .summary-view {
-          grid-template-columns: 1fr;
-          grid-template-rows: minmax(0, 0.5fr) minmax(0, 0.5fr);
-          gap: 18px;
-          padding: 24px 18px 18px;
+          grid-template-columns: minmax(0, 1fr);
+          grid-template-rows: minmax(0, 1fr) auto;
+          align-content: center;
+          gap: 5vh;
+          padding: 2rem 1.125rem;
+        }
+
+        /* Fit the text into the available space, then center the two
+           measured blocks together instead of reserving two equal halves. */
+        .summary-view.fitted {
+          grid-template-rows: auto auto;
+        }
+
+        .summary-view.fitted .summary-current {
+          height: auto;
         }
 
         .summary-current .location-name {
@@ -686,6 +699,8 @@
           loading: "Loading...",
           errorTitle: "Weather could not load",
           today: "Today",
+          tomorrow: "Tomorrow",
+          nextHours: "Next hours",
           outlook: "Outlook",
           updated: "Updated",
           rendered: "Rendered",
@@ -790,28 +805,30 @@
           return text ? text.charAt(0).toUpperCase() + text.slice(1) : "";
         }
 
-        function formatTime(unixSeconds, options) {
-          const timestamp = Number(unixSeconds) * 1000;
-          if (!Number.isFinite(timestamp)) {
-            return "";
-          }
-
-          return new Date(timestamp).toLocaleTimeString(
-            currentLanguage,
-            options,
-          );
+        function forecastDate(seconds, offset) {
+          // Both providers supply Unix timestamps, but dt_txt can be UTC or local.
+          return new Date((Number(seconds) + Number(offset)) * 1000);
         }
 
-        function formatDate(unixSeconds, options) {
-          const timestamp = Number(unixSeconds) * 1000;
-          if (!Number.isFinite(timestamp)) {
-            return "";
-          }
+        function dayKey(date) {
+          return Number.isFinite(date.getTime()) ? date.toISOString().slice(0, 10) : "";
+        }
 
-          return new Date(timestamp).toLocaleDateString(
-            currentLanguage,
-            options,
-          );
+        function forecastHeading(entries, offset, today) {
+          const days = new Set(entries.map(entry => dayKey(forecastDate(entry.dt, offset))));
+          if (days.size === 1) {
+            if (days.has(dayKey(today))) return t("today");
+            if (days.has(dayKey(new Date(today.getTime() + 86400000)))) return t("tomorrow");
+          }
+          return t("nextHours");
+        }
+
+        function forecastHour(seconds, offset) {
+          const date = forecastDate(seconds, offset);
+          return date.toLocaleTimeString(currentLanguage, {
+            timeZone: "UTC", hour: "2-digit",
+            minute: date.getUTCMinutes() ? "2-digit" : undefined,
+          });
         }
 
         function formatDateFromKey(dateKey, options) {
@@ -821,23 +838,14 @@
           );
         }
 
-        function formatDateTime(unixSeconds) {
-          const timestamp = Number(unixSeconds) * 1000;
-          if (!Number.isFinite(timestamp)) {
-            return null;
-          }
-
-          try {
-            return new Date(timestamp).toLocaleString(currentLanguage, {
-              dateStyle: "medium",
-              timeStyle: "short",
-            });
-          } catch {
-            return new Date(timestamp).toLocaleString(undefined, {
-              dateStyle: "medium",
-              timeStyle: "short",
-            });
-          }
+        function formatDateTime(unixSeconds, offset) {
+          const date = forecastDate(unixSeconds, offset);
+          if (!Number.isFinite(date.getTime())) return null;
+          return date.toLocaleString(currentLanguage, {
+            dateStyle: "medium",
+            timeStyle: "short",
+            timeZone: "UTC",
+          });
         }
 
         function formatLocationTime(unixSeconds, timezoneOffsetSeconds) {
@@ -1306,26 +1314,23 @@
           `;
         }
 
-        function summarizeForecast(forecast) {
+        function summarizeForecast(forecast, offset) {
           const grouped = new Map();
 
           for (const entry of forecast.list || []) {
-            const key =
-              String(entry.dt_txt || "").split(" ")[0] ||
-              formatDate(entry.dt, {
-                year: "numeric",
-                month: "2-digit",
-                day: "2-digit",
-              });
+            const date = forecastDate(entry.dt, offset);
+            const key = dayKey(date);
             const temp = numberValue(entry.main?.temp);
             if (!key || temp === null) {
               continue;
             }
 
+            const noonDistance = Math.abs(date.getUTCHours() + date.getUTCMinutes() / 60 - 12);
             const existing = grouped.get(key);
             if (!existing) {
               grouped.set(key, {
                 date: key,
+                noonDistance,
                 minTemp: temp,
                 maxTemp: temp,
                 weatherDescription: entry.weather?.[0]?.description || "",
@@ -1336,7 +1341,8 @@
 
             existing.minTemp = Math.min(existing.minTemp, temp);
             existing.maxTemp = Math.max(existing.maxTemp, temp);
-            if (String(entry.dt_txt || "").includes("12:00:00")) {
+            if (noonDistance < existing.noonDistance) {
+              existing.noonDistance = noonDistance;
               existing.weatherDescription =
                 entry.weather?.[0]?.description || existing.weatherDescription;
               existing.icon = entry.weather?.[0]?.icon || existing.icon;
@@ -1349,8 +1355,11 @@
         function summaryMarkup(weatherData, settings) {
           const { currentWeather, forecast } = weatherData;
           const weather = currentWeather.weather?.[0] || {};
-          const todayEntries = (forecast.list || []).slice(0, 4);
-          const outlookEntries = summarizeForecast(forecast).slice(1, 4);
+          const offset = forecast.city?.timezone ?? currentWeather.timezone ?? 0;
+          const today = forecastDate(Date.now() / 1000, offset);
+          const hourlyEntries = (forecast.list || []).slice(0, 4);
+          const outlookEntries = summarizeForecast(forecast, offset)
+            .filter(day => day.date > dayKey(today)).slice(0, 3);
 
           return `
             <section class="summary-view">
@@ -1364,13 +1373,13 @@
               </div>
               <div class="summary-details">
                 <section class="today-forecast">
-                  <h2 class="section-title"><span>${escapeHtml(t("today"))}</span></h2>
+                  <h2 class="section-title"><span>${escapeHtml(forecastHeading(hourlyEntries, offset, today))}</span></h2>
                   <div class="today-grid">
-                    ${todayEntries
+                    ${hourlyEntries
                       .map((entry) => {
                         const entryWeather = entry.weather?.[0] || {};
                         return `
-                          <div class="summary-time">${escapeHtml(formatTime(entry.dt, { hour: "2-digit" }))}</div>
+                          <div class="summary-time">${escapeHtml(forecastHour(entry.dt, offset))}</div>
                           <div>${weatherIcon(entryWeather.icon, settings.iconset, entryWeather.description, true)}</div>
                           <div class="summary-temp">${escapeHtml(temperature(entry.main?.temp))}</div>
                         `;
@@ -1399,6 +1408,7 @@
 
         function forecastMarkup(weatherData, settings) {
           const entries = (weatherData.forecast.list || []).slice(0, 7);
+          const offset = weatherData.forecast.city?.timezone ?? weatherData.currentWeather?.timezone ?? 0;
           const hasMetrics =
             settings.showHumidity ||
             settings.showWindSpeed ||
@@ -1414,8 +1424,8 @@
                       index === entries.length - 1 ? " forecast-row-last" : "";
                     return `
                       <div class="forecast-cell forecast-date${lastClass}">
-                        <span class="forecast-time">${escapeHtml(formatTime(entry.dt, { hour: "2-digit" }))}</span>
-                        <span class="forecast-day">${escapeHtml(formatDate(entry.dt, { weekday: "long" }))}</span>
+                        <span class="forecast-time">${escapeHtml(forecastHour(entry.dt, offset))}</span>
+                        <span class="forecast-day">${escapeHtml(forecastDate(entry.dt, offset).toLocaleDateString(currentLanguage, { weekday: "long", timeZone: "UTC" }))}</span>
                       </div>
                       <div class="forecast-cell forecast-temperature${lastClass}">
                         <span class="forecast-temperature-text">${escapeHtml(temperature(entry.main?.temp))}</span>
@@ -1549,11 +1559,9 @@
           }
 
           const weatherData = await response.json();
-          const updatedAt = formatDateTime(weatherData.currentWeather?.dt);
-          const renderedAt = new Date().toLocaleString(undefined, {
-            dateStyle: "medium",
-            timeStyle: "short",
-          });
+          const offset = weatherData.currentWeather?.timezone ?? weatherData.forecast?.city?.timezone ?? 0;
+          const updatedAt = formatDateTime(weatherData.currentWeather?.dt, offset);
+          const renderedAt = formatDateTime(Date.now() / 1000, offset);
           const updatedMarkup =
             settings.displayLastUpdated && updatedAt
               ? `<div class="updated-at">${escapeHtml(updatedAt)} - ${escapeHtml(renderedAt)}</div>`
@@ -1577,6 +1585,7 @@
           document.querySelectorAll(".current-stack").forEach((element) => {
             fitCurrentStack(element, { baseSize: scaled(16, screenScale) });
           });
+          root.querySelector(".summary-view")?.classList.add("fitted");
           markReady({
             location: weatherData.currentWeather?.name || settings.location,
             kind,

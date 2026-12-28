@@ -2,6 +2,8 @@
   "loading": "Chargement...",
   "errorTitle": "Impossible de charger la météo",
   "today": "Aujourd'hui",
+  "tomorrow": "Demain",
+  "nextHours": "Prochaines heures",
   "outlook": "Aperçu",
   "updated": "Mis à jour",
   "rendered": "Rendu",
