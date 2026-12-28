@@ -19,7 +19,7 @@ const curatedAssets = {
   "MATIC-USD": { name: "Polygon", category: "crypto", unit: "USD" },
   "LTC-USD": { name: "Litecoin", category: "crypto", unit: "USD" },
   "BCH-USD": { name: "Bitcoin Cash", category: "crypto", unit: "USD" },
-  "XNO-USD": { name: "Nano", category: "crypto", unit: "USD" },
+  "XNO-USD": { name: "Nano", category: "crypto", unit: "USD", samplePrice: 0.2178 },
 
   "EURUSD=X": { name: "EUR/USD", category: "currencies", unit: "USD" },
   "GBPUSD=X": { name: "GBP/USD", category: "currencies", unit: "USD" },
@@ -231,6 +231,8 @@ async function fetchQuote(symbol, settings) {
 }
 
 function numberOrNull(value) {
+  // Yahoo returns null on days without a quote. A gap must not become a zero price.
+  if (value == null || (typeof value === "string" && !value.trim())) return null;
   const number = Number(value);
   return Number.isFinite(number) ? number : null;
 }
@@ -360,7 +362,7 @@ function shapeQuote(symbol, result) {
 
 function sampleQuote(symbol, index) {
   const fallback = curatedAssets[symbol] || { name: symbol, category: "custom", unit: "USD" };
-  const price = [2348.3, 64120, 1.082, 5488.2, 78.44, 0.923][index % 6] || 100 + index * 5;
+  const price = fallback.samplePrice ?? [2348.3, 64120, 1.082, 5488.2, 78.44, 0.923][index % 6];
   const changePercent = [0.42, -1.18, 0.09, 0.64, -0.31, 0.12][index % 6] || 0;
   const change = price * (changePercent / 100);
   const history = Array.from({ length: 28 }, (_, pointIndex) => {

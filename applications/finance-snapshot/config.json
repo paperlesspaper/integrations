@@ -1,6 +1,6 @@
 {
   "name": "Finance Snapshot",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "status": "alpha",
   "description": "Shows a compact snapshot of markets, commodities, crypto, currencies, energy, and selected stocks.",
   "renderPage": "./render.html",
@@ -103,7 +103,7 @@
       "symbols": {
         "type": "array",
         "title": "Selected values",
-        "description": "Choose from common commodities, crypto, currencies, energy futures, indices, ETFs, and stocks. Add more tickers in Custom symbols.",
+        "description": "Choose the custom preset to show only your selection, including Nano (XNO-USD). Add other tickers in Custom symbols.",
         "items": {
           "type": "string",
           "enum": [
