@@ -2,7 +2,7 @@
 slug: google-drive-slideshow
 name: Google Drive Slideshow
 version: 0.2.1
-description: Shows one image at a time from a Google Drive folder (public link or private folder via your service account), advancing on a fixed time slot.
+description: Shows one photo per refresh from a public or private Google Drive folder.
 renderPage: ./render.html
 configUrl: /google-drive-slideshow/config.json
 apiUrl: /google-drive-slideshow/api/data
@@ -11,44 +11,57 @@ offline: false
 
 # Google Drive Slideshow
 
-Cycles through images in a Google Drive folder. The photo changes on a fixed schedule, so the display does not need to remember which image was last shown.
+Display a photo from a Google Drive folder. Each refresh selects an image for the current time slot. Leave both connection fields in the active tab empty to try the labelled sample slideshow.
 
-Set up a **public folder** (link + API key) or **private folder** (service account) in the integration settings in the paperlesspaper app.
+[Preview](https://integrations.paperlesspaper.de/google-drive-slideshow/run) · [Manifest](./config.json)
 
-## Links
+## Connect a folder
 
-- [Demo](https://integrations.paperlesspaper.de/google-drive-slideshow/run)
-- [config.json](./config.json)
+Enable the [Drive API](https://developers.google.com/workspace/guides/enable-apis) in your Google Cloud project. Put JPEG, PNG, GIF or WebP images directly in the folder. The integration does not search subfolders.
 
-## Preview
+### Public folder
 
-Leave connection fields empty in the local preview to see a built-in sample slideshow.
+1. Share the folder with **Anyone with the link** as **Viewer**. Anyone who obtains the link can see the photos.
+2. [Create an API key](https://developers.google.com/workspace/guides/create-credentials) and restrict it to the Drive API.
+3. In **Public folder**, paste the folder link or ID and the API key. Keep the full link if it includes a [resource key](https://developers.google.com/workspace/drive/api/guides/resource-keys).
 
-## Setup
+### Private folder
 
-**Public folder:** Put JPEG, PNG, WebP, or GIF files in the **folder root** (subfolders are ignored). Share the folder as **Anyone with the link → Viewer**. Enter the folder link (or ID) and API key in settings.
+1. Create a dedicated service account without project roles or domain-wide delegation. Share only the intended photo folder with its email address as **Viewer**.
+2. In **Private folder**, paste the service account JSON key. Select **Load folders** and choose the shared folder.
+3. Save your changes in the host app. A new service account key clears the previous folder selection.
 
-**Private folder:** Share the photo folder with your service account email as Viewer, paste the service account JSON key in settings, and pick the folder.
+The host can save both configurations. The `connectionMode` setting selects `public` or `serviceAccount`. Only the active connection is submitted to the data adapter.
 
-## Settings
+## Slideshow controls
 
-**Connection** (settings page tabs): `folderUrl`, `folderResourceKey`, `apiKey` for a public folder, or `serviceAccountKey`, `serviceAccountEmail`, `folderId`, `folderName`, `folderResourceKeyPrivate` for a private folder. Both setups can be saved; `connectionMode` selects which tab is active.
+| Setting | Behavior |
+| --- | --- |
+| `slotMinutes` | 1–1440 minutes per photo. Match the device sync interval to avoid skipped slots. There is no background timer. |
+| `order` | Stable random selection per paper and slot, or rotation by name, modification date or creation date in ascending order. |
+| `fit` | Fill the screen with a centered crop or fit the complete photo inside it. |
+| `showFilename` | Show the filename and position. Long names are truncated. |
+| `brightnessBoost` | Levels 0–3 adjust brightness and EPD processing. |
+| `color` | Global display theme for the background, captions and messages. |
 
-**Slideshow:** `order`, `fit`, `slotMinutes`, `showFilename`, `brightnessBoost`. `color` is a host theme setting.
+The picker lists up to 200 folders. Each refresh scans at most 5,000 folder entries with a total Google request timeout of 20 seconds. The adapter tries a thumbnail before the original, with a 16 MiB limit per download. A temporary failure can retain the previous photo within the same render page. A different paper, folder or credential clears it, as do access errors and empty folders.
 
-## Security
+## Handling credentials
 
-- API keys and service account JSON are sent only in POST requests to this integration’s same-origin data adapter.
-- Use HTTPS in production; restrict and rotate API keys in Google Cloud.
-- Treat the service account JSON key like a password.
+Use only a trusted HTTPS host and provider. The host stores connection settings, and the settings page and renderer receive them. A service account key grants access beyond this slideshow if the account has other permissions. Follow [Google’s key management guidance](https://docs.cloud.google.com/iam/docs/best-practices-for-managing-service-account-keys) and rotate exposed keys.
 
-## Notes
+- Send JSON POST requests to `./api/data` or `./api/folders` without query parameters. Disable request and response body logging.
+- The adapter sends the public key in the `x-goog-api-key` header. Private mode requests the read-only Drive scope. OAuth access tokens and [thumbnail URLs](https://developers.google.com/workspace/drive/api/reference/rest/v3/files) stay on the server. The renderer receives the selected image inline.
+- Use test data in previews. The hosted `/run` page skips local storage of plugin settings for this integration, but its JSON editor shows the current values. The SDK development preview can cache and log settings.
 
-- Up to 5000 images in the folder root (subfolders are not used).
-- A brief fetch failure keeps showing the last good image.
-- Private mode loads each photo in the browser (thumbnail first, then the full file). Very large originals may be slow or fail on memory-constrained devices.
-- UI available in English, German, French, Spanish, and Italian.
+## Local verification
 
-## Branding
+```sh
+npx paperless check applications/google-drive-slideshow/config.json
+DRIVE_BROWSER_TESTS=1 node --test tests/google-drive-slideshow*.test.mjs tests/runner-form.test.mjs
+npx paperless render applications/google-drive-slideshow/config.json --language de --viewport 800x480 --output /tmp/drive.png
+```
 
-Google Drive is a trademark of Google LLC. This integration uses a custom icon, not the Google Drive product logo.
+The tests use synthetic credentials and Google responses. Set `CHROME_BIN` if Chrome is outside the default macOS location. The settings and display support English, German, French, Spanish and Italian.
+
+Google Drive is a trademark of Google LLC. This integration uses a custom icon.

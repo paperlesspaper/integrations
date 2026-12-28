@@ -2,7 +2,6 @@
   "title": "Google Drive Slideshow",
   "loading": "Loading your Google Drive folder…",
   "errorTitle": "Google Drive Slideshow could not load",
-  "apiFailed": "Google Drive request failed with {status}",
   "imageFailed": "The selected Google Drive photo could not be displayed.",
   "photoDetailsLabel": "Photo details",
   "photoPosition": "Photo {index} of {count}",
@@ -46,5 +45,8 @@
   "linkDriveApi": "Enable Drive API",
   "linkServiceAccount": "Create service account",
   "linkServiceAccountKey": "Create service account key",
-  "linkShareFolder": "Share with service account"
+  "linkShareFolder": "Share with service account",
+  "secretHint": "Use a dedicated service account for these photos. The key is saved in settings. Only use test data in previews.",
+  "slotHint": "Match this interval to the display refresh schedule.",
+  "foldersFailed": "Could not load folders. Check the JSON key, Drive API and sharing permissions."
 }

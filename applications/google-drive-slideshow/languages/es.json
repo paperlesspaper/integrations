@@ -2,7 +2,6 @@
   "title": "Presentación de Google Drive",
   "loading": "Cargando la carpeta de Google Drive…",
   "errorTitle": "No se pudo cargar la presentación de Google Drive",
-  "apiFailed": "La solicitud a Google Drive falló ({status})",
   "imageFailed": "No se pudo mostrar la foto seleccionada de Google Drive.",
   "photoDetailsLabel": "Detalles de la foto",
   "photoPosition": "Foto {index} de {count}",
@@ -46,5 +45,8 @@
   "linkDriveApi": "Activar API de Drive",
   "linkServiceAccount": "Crear cuenta de servicio",
   "linkServiceAccountKey": "Clave de cuenta de servicio",
-  "linkShareFolder": "Compartir carpeta"
+  "linkShareFolder": "Compartir carpeta",
+  "secretHint": "Usa una cuenta de servicio exclusiva para estas fotos. La clave se guarda en los ajustes. Usa solo datos de prueba en la vista previa.",
+  "slotHint": "Haz coincidir el intervalo con la frecuencia de actualización de la pantalla.",
+  "foldersFailed": "No se pudieron cargar las carpetas. Comprueba la clave JSON, la API de Drive y los permisos."
 }

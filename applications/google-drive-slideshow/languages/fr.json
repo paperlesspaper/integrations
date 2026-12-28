@@ -2,7 +2,6 @@
   "title": "Diaporama Google Drive",
   "loading": "Chargement du dossier Google Drive…",
   "errorTitle": "Impossible de charger le diaporama Google Drive",
-  "apiFailed": "Échec de la requête Google Drive ({status})",
   "imageFailed": "Impossible d’afficher la photo Google Drive sélectionnée.",
   "photoDetailsLabel": "Détails de la photo",
   "photoPosition": "Photo {index} sur {count}",
@@ -46,5 +45,8 @@
   "linkDriveApi": "Activer l’API Drive",
   "linkServiceAccount": "Créer un compte de service",
   "linkServiceAccountKey": "Clé compte de service",
-  "linkShareFolder": "Partager le dossier"
+  "linkShareFolder": "Partager le dossier",
+  "secretHint": "Utilisez un compte de service dédié à ces photos. La clé est enregistrée dans les paramètres. Utilisez uniquement des données de test dans l’aperçu.",
+  "slotHint": "Adaptez cet intervalle à la fréquence de mise à jour de l’écran.",
+  "foldersFailed": "Impossible de charger les dossiers. Vérifiez la clé JSON, l’API Drive et les autorisations de partage."
 }

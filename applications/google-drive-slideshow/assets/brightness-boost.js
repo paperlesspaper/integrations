@@ -5,7 +5,7 @@ const brightCanvasDitherOptions = {
 
 // Tuned on Spectra 6 output (natural intent, Floyd–Steinberg dither).
 // brightnessBoost 0 = off; 1–3 are equal steps from off to the level-3 preset below.
-// Preview uses cssFilter; device render uses epdOptimize tone mapping + DRC.
+// The CSS filter affects the screenshot. The EPD pass adds tone mapping and DRC.
 const brightnessBoostLevels = [
   null,
   {
