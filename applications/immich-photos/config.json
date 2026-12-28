@@ -1,19 +1,24 @@
 {
   "name": "Immich Photos",
-  "version": "0.1.0",
+  "version": "0.2.1",
   "status": "alpha",
-  "description": "Shows a random, newest, or oldest photo from an Immich server.",
+  "description": "Shows a random, newest, oldest, or day-by-day photo from an Immich server.",
   "renderPage": "./render.html",
   "icon": "./assets/icon.png",
+  "timezone": "Europe/Berlin",
   "nativeSettings": {
     "serverUrl": "",
     "apiKey": "",
     "selection": "random",
+    "sequenceStart": "",
+    "sortBy": "takenAt",
+    "timeZone": "Europe/Berlin",
     "albumId": "",
     "onlyFavorites": false,
     "visibility": "timeline",
     "takenAfter": "",
     "takenBefore": "",
+    "imagesFromDays": 0,
     "imageSize": "preview",
     "fit": "cover",
     "preferEdited": true,
@@ -28,11 +33,15 @@
       "serverUrl": "",
       "apiKey": "",
       "selection": "newest",
+      "sequenceStart": "",
+      "sortBy": "takenAt",
+      "timeZone": "Europe/Berlin",
       "albumId": "",
       "onlyFavorites": false,
       "visibility": "timeline",
       "takenAfter": "",
       "takenBefore": "",
+      "imagesFromDays": 0,
       "imageSize": "preview",
       "fit": "cover",
       "preferEdited": true,
@@ -52,11 +61,15 @@
       "serverUrl": "",
       "apiKey": "",
       "selection": "oldest",
+      "sequenceStart": "",
+      "sortBy": "takenAt",
+      "timeZone": "Europe/Berlin",
       "albumId": "",
       "onlyFavorites": false,
       "visibility": "timeline",
       "takenAfter": "",
       "takenBefore": "",
+      "imagesFromDays": 0,
       "imageSize": "thumbnail",
       "fit": "contain",
       "preferEdited": true,
@@ -85,7 +98,7 @@
       "apiKey": {
         "type": "string",
         "title": "Immich API key",
-        "description": "Personal API key with permission to read and view assets. Leave blank to use IMMICH_API_KEY from .env.",
+        "description": "Personal key with photo read permissions. Leave blank to use IMMICH_API_KEY for the server set by IMMICH_SERVER_URL or the deployed default URL.",
         "format": "password"
       },
       "selection": {
@@ -94,9 +107,35 @@
         "enum": [
           "random",
           "newest",
-          "oldest"
+          "oldest",
+          "daily"
         ],
-        "default": "random"
+        "default": "random",
+        "description": "Daily cycles through matching photos in a fixed order, one photo per local day."
+      },
+      "sequenceStart": {
+        "type": "string",
+        "title": "Sequence start",
+        "description": "In daily mode, the first photo appears on this date. Leave blank to restart every January 1.",
+        "default": "",
+        "format": "date"
+      },
+      "sortBy": {
+        "type": "string",
+        "title": "Sequence order",
+        "description": "In daily mode, sort photos by capture date or file name.",
+        "enum": [
+          "takenAt",
+          "fileName"
+        ],
+        "default": "takenAt"
+      },
+      "timeZone": {
+        "type": "string",
+        "format": "timezone",
+        "title": "Time zone",
+        "description": "In daily mode, the photo changes at midnight in this time zone.",
+        "default": "Europe/Berlin"
       },
       "albumId": {
         "type": "string",
@@ -133,6 +172,13 @@
         "description": "Optional date filter such as 2024-12-31.",
         "default": "",
         "format": "date"
+      },
+      "imagesFromDays": {
+        "type": "integer",
+        "title": "Photos from the last N days",
+        "description": "Set to 0 for no limit. A start date in Taken after takes precedence.",
+        "default": 0,
+        "minimum": 0
       },
       "imageSize": {
         "type": "string",

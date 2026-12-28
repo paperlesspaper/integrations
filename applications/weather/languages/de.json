@@ -2,6 +2,8 @@
   "loading": "Wird geladen...",
   "errorTitle": "Wetter konnte nicht geladen werden",
   "today": "Heute",
+  "tomorrow": "Morgen",
+  "nextHours": "Nächste Stunden",
   "outlook": "Ausblick",
   "updated": "Aktualisiert",
   "rendered": "Gerendert",

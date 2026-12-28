@@ -1,7 +1,7 @@
 ---
 slug: weather
 name: Weather
-version: 0.1.2
+version: 0.1.4
 description: Shows current weather, hourly forecast, or a compact forecast summary from OpenWeatherMap or Open-Meteo.
 renderPage: ./render.html
 configUrl: /weather/config.json
@@ -62,7 +62,7 @@ OpenWeatherMap requests retain the old view dependencies: current-only views fet
 
 ## Views
 
-- `forecast-summary`: current weather, four near-term forecast slots, and a three-day outlook
+- `forecast-summary`: current weather, four near-term forecast slots, and a three-day outlook. The heading distinguishes today, tomorrow and slots spanning midnight. Times and weekdays use the weather location's UTC offset, including in the forecast list.
 - `forecast`: seven forecast rows with time, weekday, temperature, description, icon, and humidity
 - `today-forecast`: current temperature, description, humidity, and wind speed
 

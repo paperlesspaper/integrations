@@ -131,6 +131,10 @@ test(
         headless: true,
       });
       const page = await browser.newPage();
+      await page.emulateTimezone("America/Los_Angeles");
+      await page.evaluateOnNewDocument((now) => {
+        Date.now = () => now;
+      }, dt * 1000);
       await page.setRequestInterception(true);
       page.on("request", (request) => {
         const origin = new URL(request.url()).origin;
@@ -275,6 +279,50 @@ test(
       assert.equal(requests.at(-1).kind, "current");
       assert.ok(await page.$(".current-view"));
       assert.ok(await page.$(".updated-at"));
+      // Dresden is UTC+1. The browser's zone and the provider's UTC dt_txt
+      // must not change the local forecast date or the three-day outlook.
+      const originalList = weather.forecast.list;
+      for (const [firstHour, title] of [
+        [9, "Heute"],
+        [18, "Nächste Stunden"],
+        [23, "Morgen"],
+      ]) {
+        weather.forecast.list = originalList.map((item) => {
+          const seconds = item.dt + (firstHour - 9) * 3600;
+          return {
+            ...item, dt: seconds,
+            dt_txt: new Date(seconds * 1000).toISOString().slice(0, 19).replace("T", " "),
+          };
+        });
+        await page.goto(`${childOrigin}/weather/render.html?language=de&kind=forecast-summary`);
+        await page.waitForFunction(() => document.documentElement.dataset.paperlessRenderStatus === "ready");
+        assert.equal(await page.$eval(".today-forecast h2", el => el.textContent), title);
+        assert.deepEqual(await page.$$eval(".summary-day", els => els.map(el => el.textContent)),
+          ["Mittwoch", "Donnerstag", "Freitag"]);
+        if (firstHour === 23) {
+          assert.match(await page.$eval(".summary-time", el => el.textContent), /^00/);
+        }
+      }
+      for (const [width, height] of [[480, 800], [800, 480], [1200, 1600], [1600, 1200]]) {
+        await page.setViewport({ width, height });
+        for (const kind of ["forecast", "forecast-summary"]) {
+          await page.goto(`${childOrigin}/weather/render.html?language=de&kind=${kind}`);
+          await page.waitForFunction(() => document.documentElement.dataset.paperlessRenderStatus === "ready");
+          const gaps = await page.evaluate(() => {
+            const blocks = [...document.querySelectorAll(
+              ".current-stack, .summary-details, .forecast-time, .forecast-day, .forecast-temperature-text, .forecast-description-text"
+            )].map(el => el.getBoundingClientRect());
+            return [Math.min(...blocks.map(r => r.top)), innerHeight - Math.max(...blocks.map(r => r.bottom))];
+          });
+          assert.ok(Math.min(...gaps) > 0 && Math.abs(gaps[0] - gaps[1]) <= 2,
+            `${kind} ${width}x${height} margins ${gaps}`);
+          if (kind === "forecast") {
+            assert.equal(await page.$eval(".forecast-day", el => el.textContent), "Mittwoch");
+            assert.match(await page.$eval(".forecast-time", el => el.textContent), /^00/);
+          }
+        }
+      }
+      weather.forecast.list = originalList;
       for (const [width, height, color] of [[480, 264, "blue-light"], [264, 480, "red-dark"], [396, 480, "light"], [480, 396, "dark"], [800, 480, "light"]]) {
         await page.setViewport({ width, height });
         await page.goto(`${childOrigin}/weather/render.html?kind=forecast-summary&location=Dresden&language=de&displayLastUpdated=true&color=${color}`);

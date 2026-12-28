@@ -2,6 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8">
+    <meta name="referrer" content="no-referrer">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="paperless:epd-optimize" content='{"intent":"natural"}'>
     <title>Immich Photos</title>
@@ -96,12 +97,7 @@
         <p class="photo-caption" id="photo-caption"></p>
         <p class="photo-meta" id="photo-meta"></p>
       </section>
-      <section class="photo-status" id="photo-status">
-        <div>
-          <h1>${escapeHtml(t("title"))}</h1>
-          <p>${escapeHtml(t("loading"))}</p>
-        </div>
-      </section>
+      <section class="photo-status" id="photo-status"></section>
     </main>
 
     <script>
@@ -192,11 +188,15 @@
           serverUrl: "",
           apiKey: "",
           selection: "random",
+          sequenceStart: "",
+          sortBy: "takenAt",
+          timeZone: "Europe/Berlin",
           albumId: "",
           onlyFavorites: false,
           visibility: "timeline",
           takenAfter: "",
           takenBefore: "",
+          imagesFromDays: 0,
           imageSize: "preview",
           fit: "cover",
           preferEdited: true,
@@ -241,9 +241,34 @@
           return parts.join(" - ");
         }
 
-        async function readApiError(response) {
+        async function fetchPhoto({ apiKey, ...settings }) {
+          const options = { cache: "no-store", mode: "same-origin", redirect: "error", referrerPolicy: "no-referrer" };
+          const response = await fetch("./api/data", {
+            ...options,
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ ...settings, apiKey }),
+          });
+          if (![404, 405, 501].includes(response.status)) return response;
+
+          // GET-only proxies must forward the key header. Never put the key
+          // or userinfo/query parameters from a pasted server URL in the URL.
+          if (settings.serverUrl) {
+            const server = new URL(settings.serverUrl);
+            if (server.username || server.password) throw new Error(t("apiFailed", { status: 400 }));
+            settings.serverUrl = server.origin + server.pathname;
+          }
+          const headers = {};
+          if (apiKey) {
+            settings.keySource = "header";
+            headers["x-immich-api-key"] = apiKey;
+          }
+          return fetch("./api/data?" + new URLSearchParams(settings), { ...options, headers });
+        }
+
+        async function readApiError(response, apiKey) {
           const text = await response.text();
-          if (!text) {
+          if (!text || (apiKey && text.includes(apiKey))) {
             return t("apiFailed", { status: response.status });
           }
 
@@ -279,45 +304,30 @@
           document.getElementById("photo-status").style.display = "grid";
         }
 
-        function payloadFromMessage(event) {
-          const message = event.data;
-          if (!message || typeof message !== "object") {
-            return null;
-          }
-
-          if (message.type !== "INIT" && message.cmd !== "message") {
-            return null;
-          }
-
-          return message.data && typeof message.data === "object" ? message.data : null;
-        }
-
-        function apiUrlFromSettings(settings) {
-          const url = new URL("./api/data", window.location.href);
-          for (const [key, value] of Object.entries(settings)) {
-            if (value === undefined || value === null) {
-              continue;
-            }
-            url.searchParams.set(key, String(value));
-          }
-          return url;
-        }
-
         async function renderPayload(payload) {
           const request = ++renderRequest;
           try {
             markLoading?.();
             await loadMessages(payload);
+            if (request !== renderRequest) return;
             showLoading();
 
-            const settings = mergeSettings(defaults, getSettings(payload), getQuerySettings());
-            const response = await fetch(apiUrlFromSettings(settings), { cache: "no-store" });
+            const saved = getSettings(payload);
+            const overrides = getQuerySettings();
+            // A URL override must never redirect a key from the saved settings.
+            if (saved.apiKey && !overrides.apiKey) delete overrides.serverUrl;
+            const settings = mergeSettings(defaults, saved, overrides);
+            const { serverUrl, apiKey, selection, sequenceStart, sortBy, timeZone, albumId,
+              onlyFavorites, visibility, takenAfter, takenBefore, imagesFromDays, imageSize, preferEdited } = settings;
+            const response = await fetchPhoto({ serverUrl, apiKey, selection, sequenceStart, sortBy, timeZone, albumId,
+              onlyFavorites, visibility, takenAfter, takenBefore, imagesFromDays, imageSize, preferEdited });
 
             if (!response.ok) {
-              throw new Error(await readApiError(response));
+              throw new Error(await readApiError(response, apiKey));
             }
 
             const photo = await response.json();
+            if (request !== renderRequest) return;
             const image = document.getElementById("photo-image");
             const status = document.getElementById("photo-status");
             const overlay = document.getElementById("photo-overlay");
@@ -385,26 +395,12 @@
           }
         }
 
-        function handlePayloadMessage(event) {
-          const payload = payloadFromMessage(event);
-          if (!payload) {
-            return;
-          }
-
-          renderPayload(payload).catch((error) => {
-            markError(error);
-            showError(error);
-          });
-        }
-
         try {
           const payload = await waitForPayload({ timeoutMs: 500, onUpdate: renderPayload });
           await renderPayload(payload);
         } catch (error) {
           markError(error);
           showError(error);
-        } finally {
-          window.addEventListener("message", handlePayloadMessage);
         }
       })();
     </script>

@@ -2,6 +2,8 @@
   "loading": "Loading...",
   "errorTitle": "Weather could not load",
   "today": "Today",
+  "tomorrow": "Tomorrow",
+  "nextHours": "Next hours",
   "outlook": "Outlook",
   "updated": "Updated",
   "rendered": "Rendered",
