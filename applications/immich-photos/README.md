@@ -39,15 +39,22 @@ Shows a random photo, the newest or oldest photo, or a daily sequence from an Im
 npx paperless dev applications/immich-photos/config.json
 ```
 
-Use the settings form to enter your server URL and API key. For the repository server (`npm start`), you can also set `IMMICH_SERVER_URL` and `IMMICH_API_KEY` together in the root `.env`. The saved key is used only for that server. Enter the final URL directly because authenticated requests do not follow redirects.
+Enter the server URL and personal API key in the settings form. For a shared key on a private deployment (`npm start`), set `IMMICH_API_KEY` in the root `.env` and authorize its destination in one of two ways.
+
+- Set `IMMICH_SERVER_URL` in the same file. This takes precedence.
+- If only the key is in `.env`, set `nativeSettings.serverUrl` in the deployed Immich `config.json`. This file is public. Never put the key there.
+
+The form URL can be blank or match the configured API base, with or without the trailing `/api`. An untrusted URL cannot authorize itself. Anyone with access to the integration API can request photos using the configured key, so restrict access to that deployment.
+
+The renderer sends a same-origin JSON POST. A 404, 405 or 501 triggers a GET with the personal key in the `X-Immich-Api-Key` header. GET-only proxies must forward that header. The renderer never puts the key in the request URL or follows redirects to the integration API. Requests from the adapter to Immich follow up to five redirects within the same scheme, host, port and API path. A redirect that would convert a search POST to a GET is rejected.
 
 ## Search compatibility
 
-The adapter checks `GET /server/version`. Immich 3.2 and later use [structured filters](https://github.com/immich-app/immich/blob/v3.2.0/server/src/dtos/search.dto.ts) with trash excluded, any of the selected albums, and cursor pagination. Older servers and servers without a version endpoint use flat fields and numbered pages. On legacy servers that reject the default timeline filter, the integration retries once without that field and checks visibility on returned photos. It never removes an explicit archive or hidden filter.
+The adapter checks `GET /server/version`. Immich 3.2 and later use [structured filters](https://github.com/immich-app/immich/blob/v3.2.0/server/src/dtos/search.dto.ts) with trash excluded, any of the selected albums, and cursor pagination. Older servers and servers whose version check fails or times out after three seconds use flat fields and numbered pages. Search authentication errors still stop the request. On legacy servers that reject the default timeline filter, the integration retries once without that field and checks visibility on returned photos. It never removes an explicit archive or hidden filter.
 
 Random selection normally uses `POST /search/random`. On older servers, random album selection uses `POST /search/metadata` to include photos added by other contributors when supported by the server. Versions before 3.0 can still limit the results to the user's own photos and timeline partners.
 
-Daily sequences and legacy random albums scan up to 20 pages of 1,000 matches. If more pages remain, narrow the date range or choose a smaller album. Duplicate asset IDs count once. Only the selected image is downloaded. The renderer sends settings in a same-origin JSON POST and displays the returned image as a data URL.
+Daily sequences and legacy random albums request up to 1,000 matches per page, with no fixed page limit. Duplicate IDs count once. Random selection keeps just the IDs and one candidate. Only the selected image is downloaded. If a scan exceeds 20 seconds, legacy random selection retries through `/search/random` with the original filters. That fallback may omit photos contributed by other members. Daily mode reports the timeout so an incomplete sequence cannot change the order.
 
 Run `node --test tests/immich-photos-*.test.mjs` to check the search and sequence logic with local fixtures.
 

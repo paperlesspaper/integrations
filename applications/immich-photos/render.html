@@ -2,6 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8">
+    <meta name="referrer" content="no-referrer">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="paperless:epd-optimize" content='{"intent":"natural"}'>
     <title>Immich Photos</title>
@@ -240,9 +241,34 @@
           return parts.join(" - ");
         }
 
-        async function readApiError(response) {
+        async function fetchPhoto({ apiKey, ...settings }) {
+          const options = { cache: "no-store", mode: "same-origin", redirect: "error", referrerPolicy: "no-referrer" };
+          const response = await fetch("./api/data", {
+            ...options,
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ ...settings, apiKey }),
+          });
+          if (![404, 405, 501].includes(response.status)) return response;
+
+          // GET-only proxies must forward the key header. Never put the key
+          // or userinfo/query parameters from a pasted server URL in the URL.
+          if (settings.serverUrl) {
+            const server = new URL(settings.serverUrl);
+            if (server.username || server.password) throw new Error(t("apiFailed", { status: 400 }));
+            settings.serverUrl = server.origin + server.pathname;
+          }
+          const headers = {};
+          if (apiKey) {
+            settings.keySource = "header";
+            headers["x-immich-api-key"] = apiKey;
+          }
+          return fetch("./api/data?" + new URLSearchParams(settings), { ...options, headers });
+        }
+
+        async function readApiError(response, apiKey) {
           const text = await response.text();
-          if (!text) {
+          if (!text || (apiKey && text.includes(apiKey))) {
             return t("apiFailed", { status: response.status });
           }
 
@@ -286,20 +312,18 @@
             if (request !== renderRequest) return;
             showLoading();
 
-            const settings = mergeSettings(defaults, getSettings(payload), getQuerySettings());
+            const saved = getSettings(payload);
+            const overrides = getQuerySettings();
+            // A URL override must never redirect a key from the saved settings.
+            if (saved.apiKey && !overrides.apiKey) delete overrides.serverUrl;
+            const settings = mergeSettings(defaults, saved, overrides);
             const { serverUrl, apiKey, selection, sequenceStart, sortBy, timeZone, albumId,
               onlyFavorites, visibility, takenAfter, takenBefore, imagesFromDays, imageSize, preferEdited } = settings;
-            const response = await fetch("./api/data", {
-              method: "POST",
-              headers: { "content-type": "application/json" },
-              body: JSON.stringify({ serverUrl, apiKey, selection, sequenceStart, sortBy, timeZone, albumId,
-                onlyFavorites, visibility, takenAfter, takenBefore, imagesFromDays, imageSize, preferEdited }),
-              cache: "no-store",
-              referrerPolicy: "no-referrer",
-            });
+            const response = await fetchPhoto({ serverUrl, apiKey, selection, sequenceStart, sortBy, timeZone, albumId,
+              onlyFavorites, visibility, takenAfter, takenBefore, imagesFromDays, imageSize, preferEdited });
 
             if (!response.ok) {
-              throw new Error(await readApiError(response));
+              throw new Error(await readApiError(response, apiKey));
             }
 
             const photo = await response.json();

@@ -1,6 +1,6 @@
 {
   "name": "Immich Photos",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "status": "alpha",
   "description": "Shows a random, newest, oldest, or day-by-day photo from an Immich server.",
   "renderPage": "./render.html",
@@ -98,7 +98,7 @@
       "apiKey": {
         "type": "string",
         "title": "Immich API key",
-        "description": "Personal API key with photo read permissions. Leave blank to use the configured server's IMMICH_API_KEY.",
+        "description": "Personal key with photo read permissions. Leave blank to use IMMICH_API_KEY for the server set by IMMICH_SERVER_URL or the deployed default URL.",
         "format": "password"
       },
       "selection": {

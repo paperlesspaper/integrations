@@ -1,13 +1,11 @@
+import { readFile } from "node:fs/promises";
+
 const userAgent = "paperlesspaper-openintegrations/0.1.0";
 const dayMs = 86400000;
-const maxSearchPages = 20;
+const redirectStatuses = new Set([301, 302, 303, 307, 308]);
 
 function stringValue(value) {
   return String(value || "").trim();
-}
-
-function settingOrEnv(value, envName) {
-  return stringValue(value) || stringValue(process.env[envName]);
 }
 
 function isEnabled(value) {
@@ -31,6 +29,10 @@ function normalizeImmichBaseUrl(input) {
     throw new Error("Immich server URL must use http or https.");
   }
 
+  if (url.username || url.password) {
+    throw new Error("Immich server URL must not contain credentials.");
+  }
+
   url.hash = "";
   url.search = "";
 
@@ -40,74 +42,97 @@ function normalizeImmichBaseUrl(input) {
   return url.toString().replace(/\/+$/, "");
 }
 
-function authHeaders(apiKey) {
-  const key = stringValue(apiKey);
-  if (!key) {
+async function connection(query, request) {
+  let configured = stringValue(process.env.IMMICH_SERVER_URL);
+  const headerKey = stringValue(request?.headers?.["x-immich-api-key"]);
+  if (query.keySource === "header" && !headerKey) {
+    throw new Error("Missing X-Immich-Api-Key header. Check your proxy configuration.");
+  }
+  const key = headerKey || stringValue(query.apiKey);
+  const savedKey = stringValue(process.env.IMMICH_API_KEY);
+  if (!key && savedKey && !configured) {
+    // Only the deployment's own manifest can authorize a form URL. Never take
+    // this default from the request, even on the first call after startup.
+    const manifest = JSON.parse(await readFile(new URL("../config.json", import.meta.url), "utf8"));
+    configured = stringValue(manifest.nativeSettings?.serverUrl);
+    if (!configured) {
+      throw new Error("Set IMMICH_SERVER_URL or the server's default Immich URL before using IMMICH_API_KEY.");
+    }
+  }
+  const baseUrl = normalizeImmichBaseUrl(stringValue(query.serverUrl) || configured);
+  if (key) return { baseUrl, apiKey: key };
+  if (!savedKey || !configured || normalizeImmichBaseUrl(configured) !== baseUrl) {
     throw new Error("Immich API key is required.");
   }
+  return { baseUrl, apiKey: savedKey };
+}
 
-  return {
-    "x-api-key": key,
-    "user-agent": userAgent,
+async function requestError(response) {
+  // A reverse proxy may echo headers or an entire request in its error body.
+  const { status } = response;
+  if (status === 400) {
+    const text = await response.text().catch(() => "");
+    let message = text;
+    try {
+      const parsed = JSON.parse(text);
+      message = parsed.message || parsed.error;
+    } catch { /* Older servers also send plain text. */ }
+    if (/visibility|^validation failed[.!]?$/i.test(message)) {
+      return Object.assign(new Error("Validation failed"), { status });
+    }
+  } else {
+    await response.body?.cancel();
+  }
+  return Object.assign(new Error(`Immich request failed with ${status}`), { status });
+}
+
+async function fetchImmich(baseUrl, path, apiKey, { body, image = false, signal = AbortSignal.timeout(20_000) } = {}) {
+  const options = {
+    method: body ? "POST" : "GET",
+    redirect: "manual",
+    cache: "no-store",
+    signal,
+    headers: {
+      "x-api-key": apiKey,
+      "user-agent": userAgent,
+      accept: image ? "image/avif,image/webp,image/jpeg,image/png,image/*,*/*" : "application/json",
+    },
   };
-}
-
-function endpointUrl(baseUrl, path) {
-  return `${baseUrl}${path}`;
-}
-
-async function readError(response) {
-  const text = await response.text().catch(() => "");
-  if (!text) {
-    return `Immich request failed with ${response.status}`;
+  if (body) {
+    options.headers["content-type"] = "application/json";
+    options.body = JSON.stringify(body);
   }
 
-  try {
-    const parsed = JSON.parse(text);
-    return parsed.message || parsed.error || text.slice(0, 240);
-  } catch {
-    return text.slice(0, 240);
+  let url = baseUrl + path;
+  for (let hops = 0; ; hops++) {
+    let response;
+    try {
+      response = await fetch(url, options);
+    } catch {
+      throw new Error("Immich server did not respond.");
+    }
+    if (!redirectStatuses.has(response.status)) {
+      if (!response.ok) throw await requestError(response);
+      return response;
+    }
+    await response.body?.cancel();
+    const location = response.headers.get("location");
+    const next = location && URL.parse(location, url);
+    // Keep the entire canonical API prefix (including scheme and port).
+    // A POST must retain the filters, so do not turn a 303 into a GET.
+    if (!next || !next.href.startsWith(baseUrl + "/") ||
+        /%2f|%5c|%25/i.test(next.pathname) || next.href.includes(encodeURIComponent(apiKey)) ||
+        (body && response.status === 303)) {
+      throw new Error("Unsafe Immich redirect.");
+    }
+    if (hops >= 5) throw new Error("Too many Immich redirects.");
+    url = next.href;
   }
 }
 
-async function fetchJson(baseUrl, path, apiKey, body) {
-  const response = await fetch(endpointUrl(baseUrl, path), {
-    method: "POST",
-    redirect: "error",
-    cache: "no-store",
-    signal: AbortSignal.timeout(20_000),
-    headers: {
-      ...authHeaders(apiKey),
-      accept: "application/json",
-      "content-type": "application/json",
-    },
-    body: JSON.stringify(body),
-  });
-
-  if (!response.ok) {
-    throw Object.assign(new Error(await readError(response)), { status: response.status });
-  }
-
-  return response.json();
-}
-
-async function fetchGetJson(baseUrl, path, apiKey) {
-  const response = await fetch(endpointUrl(baseUrl, path), {
-    method: "GET",
-    redirect: "error",
-    cache: "no-store",
-    signal: AbortSignal.timeout(20_000),
-    headers: {
-      ...authHeaders(apiKey),
-      accept: "application/json",
-    },
-  });
-
-  if (!response.ok) {
-    throw Object.assign(new Error(await readError(response)), { status: response.status });
-  }
-
-  return response.json();
+async function fetchJson(baseUrl, path, apiKey, body, signal) {
+  const response = await fetchImmich(baseUrl, path, apiKey, { body, signal });
+  return response.json().catch(() => { throw new Error("Invalid Immich JSON response."); });
 }
 
 async function fetchImage(baseUrl, assetId, apiKey, query) {
@@ -130,21 +155,7 @@ async function fetchImage(baseUrl, assetId, apiKey, query) {
   }
 
   const suffix = params.toString() ? `?${params.toString()}` : "";
-  const response = await fetch(endpointUrl(baseUrl, `${path}${suffix}`), {
-    method: "GET",
-    redirect: "error",
-    cache: "no-store",
-    signal: AbortSignal.timeout(30_000),
-    headers: {
-      ...authHeaders(apiKey),
-      accept: "image/avif,image/webp,image/jpeg,image/png,image/*,*/*",
-    },
-  });
-
-  if (!response.ok) {
-    throw new Error(await readError(response));
-  }
-
+  const response = await fetchImmich(baseUrl, path + suffix, apiKey, { image: true, signal: AbortSignal.timeout(30_000) });
   const contentType = response.headers.get("content-type") || "image/jpeg";
   const bytes = Buffer.from(await response.arrayBuffer());
 
@@ -180,11 +191,12 @@ function dateFilter(value, endOfDay = false) {
 // request shape before searching so album and visibility limits stay intact.
 async function supportsSearchFilter(baseUrl, apiKey) {
   try {
-    const { major, minor } = await fetchGetJson(baseUrl, "/server/version", apiKey);
-    return major > 3 || (major === 3 && minor >= 2);
-  } catch (error) {
-    if (error.status === 404 || error.status === 405) return false;
-    throw error;
+    const { major, minor } = await fetchJson(baseUrl, "/server/version", apiKey, undefined, AbortSignal.timeout(3_000));
+    return Number.isInteger(major) && Number.isInteger(minor) && (major > 3 || (major === 3 && minor >= 2));
+  } catch {
+    // The version endpoint is optional. Only the search decides whether
+    // authentication and the requested filters are accepted.
+    return false;
   }
 }
 
@@ -236,20 +248,21 @@ function isMatchingPhoto(asset, visibility) {
   return true;
 }
 
-async function search(baseUrl, path, query, body) {
+async function search(baseUrl, path, query, body, signal) {
   try {
-    return await fetchJson(baseUrl, path, query.apiKey, body);
+    return await fetchJson(baseUrl, path, query.apiKey, body, signal);
   } catch (error) {
     // Older forks reject the flat visibility field. Retry the default timeline
     // only, and still check the returned assets before choosing a photo.
     if (body.visibility !== "timeline" || error.status !== 400 ||
-        !/visibility|^validation failed[.!]?$/i.test(error.message)) throw error;
+        error.message !== "Validation failed") throw error;
     delete body.visibility;
-    return fetchJson(baseUrl, path, query.apiKey, body);
+    return fetchJson(baseUrl, path, query.apiKey, body, signal);
   }
 }
 
-async function metadataSearch(baseUrl, query, body, collectAll) {
+async function metadataSearch(baseUrl, query, body, randomAlbum, signal, now) {
+  const collectAll = randomAlbum || query.selection === "daily";
   const direction = query.selection === "newest" ? "desc" : "asc";
   if (body.filter) {
     body.orderBy = { direction };
@@ -261,16 +274,19 @@ async function metadataSearch(baseUrl, query, body, collectAll) {
 
   const unique = new Map();
   const cursors = new Set();
-  for (let page = 1; page <= maxSearchPages; page++) {
-    const { assets } = await search(baseUrl, "/search/metadata", query, body);
+  let sample;
+  for (;;) {
+    signal.throwIfAborted();
+    const { assets } = await search(baseUrl, "/search/metadata", query, body, signal);
     if (!Array.isArray(assets?.items)) throw new Error("Invalid Immich search response.");
     for (const asset of assets.items) {
-      if (isMatchingPhoto(asset, query.visibility)) unique.set(asset.id, asset);
+      if (!isMatchingPhoto(asset, query.visibility) || unique.has(asset.id)) continue;
+      if (!collectAll) return { asset, matchCount: 1, total: assets.total };
+      // Reservoir sampling gives each distinct photo the same chance without
+      // retaining the EXIF data of every previous page in a random album.
+      unique.set(asset.id, randomAlbum ? null : asset);
+      if (randomAlbum && (!sample || Math.random() >= 1 - 1 / unique.size)) sample = asset;
     }
-    if (!collectAll && unique.size) {
-      return { items: [...unique.values()], total: assets.total };
-    }
-
     if (body.filter) {
       if (!assets.nextCursor) break;
       if (cursors.has(assets.nextCursor)) throw new Error("Repeated Immich search cursor.");
@@ -282,11 +298,13 @@ async function metadataSearch(baseUrl, query, body, collectAll) {
       if (!Number.isSafeInteger(next) || next <= body.page) throw new Error("Invalid Immich search page.");
       body.page = next;
     }
-    if (page === maxSearchPages) {
-      throw new Error("Too many Immich results. Choose a smaller album or date range.");
-    }
   }
-  return { items: [...unique.values()], total: unique.size };
+  const count = unique.size;
+  if (!count) throw new Error("No matching Immich photos were found.");
+  if (randomAlbum) return { asset: sample, matchCount: count, total: count };
+  const index = dailyIndex({ sequenceStart: query.sequenceStart, timeZone: query.timeZone, count, now });
+  const asset = sortForSequence([...unique.values()], query.sortBy)[index];
+  return { asset, matchCount: count, total: count, sequenceIndex: index + 1 };
 }
 
 export function dailyIndex({ sequenceStart, timeZone, count, now = new Date() }) {
@@ -335,26 +353,24 @@ async function findAsset(baseUrl, query) {
   const now = new Date();
   const modern = await supportsSearchFilter(baseUrl, query.apiKey);
   const body = searchBody(query, modern, now);
-  const daily = query.selection === "daily";
-  const random = !daily && query.selection !== "newest" && query.selection !== "oldest";
+  const random = !["daily", "newest", "oldest"].includes(query.selection);
   // With flat albumIds, /search/random omits other contributors' photos.
   const listAlbum = random && !modern && Boolean(body.albumIds?.length);
-  let items, total;
-  if (random && !listAlbum) {
-    const result = await search(baseUrl, "/search/random", query, body);
-    items = Array.isArray(result) ? result.filter(asset => isMatchingPhoto(asset, query.visibility)) : [];
-  } else {
-    ({ items, total } = await metadataSearch(baseUrl, query, body, daily || listAlbum));
+  if (!random || listAlbum) {
+    const signal = AbortSignal.timeout(20_000);
+    try {
+      return await metadataSearch(baseUrl, query, { ...body }, listAlbum, signal, now);
+    } catch (error) {
+      // A very slow legacy album can still use the original filtered random
+      // endpoint. Never use a partial sequence or hide a real search error.
+      if (!listAlbum || !signal.aborted) throw error;
+    }
   }
+  const result = await search(baseUrl, "/search/random", query, body);
+  const items = Array.isArray(result) ? result.filter(asset => isMatchingPhoto(asset, query.visibility)) : [];
   if (!items.length) throw new Error("No matching Immich photos were found.");
-
-  if (daily) {
-    const index = dailyIndex({ sequenceStart: query.sequenceStart, timeZone: query.timeZone, count: items.length, now });
-    const asset = sortForSequence(items, query.sortBy)[index];
-    return { asset, matchCount: items.length, total, sequenceIndex: index + 1 };
-  }
-  const asset = random ? items[Math.floor(Math.random() * items.length)] : items[0];
-  return { asset, matchCount: items.length, total };
+  const asset = items[Math.floor(Math.random() * items.length)];
+  return { asset, matchCount: items.length };
 }
 
 async function albumInfo(baseUrl, query) {
@@ -364,7 +380,7 @@ async function albumInfo(baseUrl, query) {
   }
 
   try {
-    return await fetchGetJson(baseUrl, `/albums/${encodeURIComponent(albumId)}`, query.apiKey);
+    return await fetchJson(baseUrl, `/albums/${encodeURIComponent(albumId)}`, query.apiKey);
   } catch {
     return undefined;
   }
@@ -421,20 +437,14 @@ function shapePhoto(asset, album, imageDataUrl, match) {
   };
 }
 
-export default async function handler({ query }) {
+export default async function handler({ query, request }) {
+  const { baseUrl, apiKey } = await connection(query, request);
   const requestQuery = {
     ...query,
     selection: stringValue(query.selection) || "random",
     visibility: stringValue(query.visibility) || "timeline",
-    serverUrl: settingOrEnv(query.serverUrl, "IMMICH_SERVER_URL"),
-    apiKey: stringValue(query.apiKey),
+    apiKey,
   };
-  const baseUrl = normalizeImmichBaseUrl(requestQuery.serverUrl);
-  // A server-side key belongs only to its configured Immich server.
-  if (!requestQuery.apiKey && process.env.IMMICH_SERVER_URL &&
-      baseUrl === normalizeImmichBaseUrl(process.env.IMMICH_SERVER_URL)) {
-    requestQuery.apiKey = stringValue(process.env.IMMICH_API_KEY);
-  }
   const match = await findAsset(baseUrl, requestQuery);
   const [album, imageDataUrl] = await Promise.all([
     albumInfo(baseUrl, requestQuery),
