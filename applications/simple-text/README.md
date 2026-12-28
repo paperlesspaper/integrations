@@ -21,13 +21,18 @@ Displays configurable plain text or markdown on a paperlesspaper display. It is 
 - `contentUrl`: optional URL to fetch plain text or markdown from instead of the textarea.
 - `format`: choose `plain` or `markdown`.
 - `fontFamily`: choose `system`, `serif`, or `mono`.
-- `fontSize`: choose from `xx-small` through `xx-large`.
+- `fontSize`: the seven existing sizes from `xx-small` to `xx-large` retain their limits. Choose `auto` for the largest short message that fits below the title and inside the frame. Plain text keeps explicit line breaks.
+- `textColor`: use `theme` (default), `accent`, `red`, `blue`, `green`, `black` or `white`. On white, green and white fall back to black. On black, blue and black fall back to white. The title still uses the shared accent. The color setting accepts only preset values.
 - `fontStyle`: choose `normal` or `italic`.
 - `fontWeight`: choose a CSS font weight.
 - `textAlign`: align the content horizontally.
 - `verticalAlign`: place the content at the top, center, or bottom.
 - `lineHeight`: adjust line spacing.
 - `showFrame`: draw a simple border around the content.
+
+## Short message example
+
+Use `{"title":"Besuch von Lea","content":"15 Uhr","format":"plain","fontSize":"auto","textColor":"blue","color":"blue-light"}` for large blue text on white. The renderer measures the actual text on each display. Very long content can still exceed the available space at the minimum size of 10 pixels.
 
 ## Local URLs
 

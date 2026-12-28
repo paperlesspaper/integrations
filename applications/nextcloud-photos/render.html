@@ -102,6 +102,30 @@
         white-space: nowrap;
       }
 
+      /* Keep the position readable after dithering, even on a bright photo. */
+      .photo-screen.is-sequence .photo-details {
+        align-items: center;
+        flex-direction: row;
+        gap: 12px;
+        padding: clamp(10px, 2vmin, 24px) clamp(12px, 3vmin, 32px);
+        background: var(--pp-bg);
+        color: var(--pp-fg);
+        border-left: clamp(5px, 1.3vmin, 12px) solid var(--pp-accent);
+      }
+
+      .photo-screen.is-sequence .photo-meta {
+        opacity: 1;
+        overflow-wrap: anywhere;
+      }
+
+      .photo-screen.is-sequence .photo-position {
+        align-self: center;
+        border: 0;
+        border-left: 2px solid var(--pp-border);
+        border-radius: 0;
+        font-size: clamp(14px, 3vmin, 22px);
+      }
+
       .sample-badge {
         position: absolute;
         z-index: 3;
@@ -279,29 +303,42 @@
           status.style.display = "grid";
         }
 
-        function apiUrl(settings) {
-          const url = new URL("./api/data", window.location.href);
-          for (const [key, value] of Object.entries(settings)) {
-            if (value !== undefined && value !== null) url.searchParams.set(key, String(value));
+        async function photoRequest(settings) {
+          const { serverUrl, username, userId, appPassword, albumName,
+            selection, photoNumber, sequenceStart, timeZone } = settings;
+          const fields = { serverUrl, username, userId, albumName, selection, photoNumber, sequenceStart, timeZone };
+          const options = { mode: "same-origin", cache: "no-store", redirect: "error", referrerPolicy: "no-referrer" };
+          const response = await fetch("./api/data", {
+            ...options,
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ...fields, appPassword }),
+          });
+          if (![404, 405, 501].includes(response.status)) return response;
+
+          // GET-only proxies must pass the password header. Never put it in a query.
+          if (serverUrl) {
+            const server = new URL(serverUrl);
+            if (server.username || server.password) throw new Error(t("apiFailed", { status: 400 }));
+            fields.serverUrl = server.origin + server.pathname;
           }
-          return url;
+          const headers = {};
+          if (appPassword) {
+            fields.passwordSource = "header";
+            headers["X-Nextcloud-App-Password"] = appPassword;
+          }
+          const query = new URLSearchParams(Object.entries(fields).filter(([, value]) => value != null));
+          return fetch("./api/data?" + query, { ...options, headers });
         }
 
-        async function readApiError(response) {
+        async function readApiError(response, password) {
           const text = await response.text();
-          if (!text) return t("apiFailed", { status: response.status });
+          if (!text || (password && text.includes(password))) return t("apiFailed", { status: response.status });
+          let message = text.split("\n")[0].replace(/^Error:\s*/, "");
           try {
-            return JSON.parse(text).error || text;
-          } catch {
-            return text.split("\n")[0].replace(/^Error:\s*/, "");
-          }
-        }
-
-        function payloadFromMessage(event) {
-          const message = event.data;
-          if (!message || typeof message !== "object") return null;
-          if (message.type !== "INIT" && message.cmd !== "message") return null;
-          return message.data && typeof message.data === "object" ? message.data : null;
+            message = JSON.parse(text).error || message;
+          } catch {}
+          return message.startsWith("Invalid sequence ") ? t("invalidSequence") : message;
         }
 
         async function renderPayload(payload) {
@@ -309,12 +346,21 @@
           try {
             markLoading?.();
             await loadMessages(payload);
-            const settings = mergeSettings(defaults, getSettings(payload), getQuerySettings());
+            if (request !== renderRequest) return;
+            const saved = getSettings(payload);
+            const overrides = getQuerySettings();
+            // A preview URL must never redirect saved credentials to a different account or server.
+            if (saved.appPassword) {
+              for (const key of ["serverUrl", "username", "userId", "appPassword", "albumName"]) {
+                delete overrides[key];
+              }
+            }
+            const settings = mergeSettings(defaults, saved, overrides);
             applyColorTheme?.(settings.color);
             showStatus(t("title"), t("loading"));
 
-            const response = await fetch(apiUrl(settings), { cache: "no-store" });
-            if (!response.ok) throw new Error(await readApiError(response));
+            const response = await photoRequest(settings);
+            if (!response.ok) throw new Error(await readApiError(response, settings.appPassword));
             const data = await response.json();
             if (request !== renderRequest) return;
 
@@ -330,6 +376,7 @@
             const title = isEnabled(settings.showAlbumName) ? data.albumName : "";
 
             screen.classList.toggle("is-contain", fit === "contain");
+            screen.classList.toggle("is-sequence", settings.selection === "sequence");
             image.style.objectFit = fit;
             image.alt = data.photo?.name || data.albumName || t("title");
             albumName.textContent = title;
@@ -364,19 +411,12 @@
           }
         }
 
-        function handlePayloadMessage(event) {
-          const payload = payloadFromMessage(event);
-          if (payload) renderPayload(payload);
-        }
-
         try {
           const payload = await waitForPayload({ timeoutMs: 500, onUpdate: renderPayload });
           await renderPayload(payload);
         } catch (error) {
           markError(error);
           showStatus(t("errorTitle"), error.message);
-        } finally {
-          window.addEventListener("message", handlePayloadMessage);
         }
       })();
     </script>

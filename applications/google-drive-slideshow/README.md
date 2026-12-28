@@ -1,7 +1,7 @@
 ---
 slug: google-drive-slideshow
 name: Google Drive Slideshow
-version: 0.2.1
+version: 0.3.0
 description: Shows one photo per refresh from a public or private Google Drive folder.
 renderPage: ./render.html
 configUrl: /google-drive-slideshow/config.json
@@ -11,7 +11,7 @@ offline: false
 
 # Google Drive Slideshow
 
-Display a photo from a Google Drive folder. Each refresh selects an image for the current time slot. Leave both connection fields in the active tab empty to try the labelled sample slideshow.
+Display a photo from a Google Drive folder. Each refresh selects an image for the current time slot or local day. Leave both connection fields in the active tab empty to try the labelled sample slideshow.
 
 [Preview](https://integrations.paperlesspaper.de/google-drive-slideshow/run) · [Manifest](./config.json)
 
@@ -38,13 +38,21 @@ The host can save both configurations. The `connectionMode` setting selects `pub
 | Setting | Behavior |
 | --- | --- |
 | `slotMinutes` | 1–1440 minutes per photo. Match the device sync interval to avoid skipped slots. There is no background timer. |
-| `order` | Stable random selection per paper and slot, or rotation by name, modification date or creation date in ascending order. |
+| `order` | Stable random selection per paper and slot, or rotation by name, modification date or creation date in ascending order. Choose `daily` to advance by file name at local midnight. |
 | `fit` | Fill the screen with a centered crop or fit the complete photo inside it. |
 | `showFilename` | Show the filename and position. Long names are truncated. |
 | `brightnessBoost` | Levels 0–3 adjust brightness and EPD processing. |
 | `color` | Global display theme for the background, captions and messages. |
 
 The picker lists up to 200 folders. Each refresh scans at most 5,000 folder entries with a total Google request timeout of 20 seconds. The adapter tries a thumbnail before the original, with a 16 MiB limit per download. A temporary failure can retain the previous photo within the same render page. A different paper, folder or credential clears it, as do access errors and empty folders.
+
+## One photo per day
+
+In the slideshow settings, choose **Daily by file name**. The start date and time zone replace the minutes field. The interval stays saved if you switch back. An existing setting of 1,440 minutes continues to use fixed UTC intervals.
+
+The first refresh after local midnight selects the next position. Refreshing several times on one date keeps the same photo if the album is unchanged. The display follows its normal sync schedule. Skipped dates advance the sequence and the last photo wraps to the first. Adding, removing or reordering photos can change the selected position.
+
+For a continuous sequence set `sequenceStart` to the date of the first photo, such as `2027-03-27`. Earlier dates wrap backwards. A blank date restarts at the first photo every January 1. The default `timeZone` is `Europe/Berlin`. When deploying a single integration, include `applications/_shared/photo-sequence.js` alongside its directory for this mode.
 
 ## Handling credentials
 

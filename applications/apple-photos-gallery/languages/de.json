@@ -13,5 +13,6 @@
   "imageFailed": "Die aufgelöste Bild-URL konnte nicht geladen werden.",
   "imageAlt": "Apple-Fotos-Bild {index} von {total}",
   "photoCount": "Foto {index} / {total}",
-  "photoDetailsLabel": "Fotodetails"
+  "photoDetailsLabel": "Fotodetails",
+  "invalidSequence": "Prüfe das Startdatum und die Zeitzone für die tägliche Bildfolge."
 }

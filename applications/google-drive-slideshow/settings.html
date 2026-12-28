@@ -438,6 +438,15 @@
             </button>
           </div>
         </div>
+        <label id="label-sequence" hidden>
+          <span data-copy="labelSequenceStart"></span>
+          <input id="sequence-start" type="date" min="0001-01-01" max="9999-12-31" />
+          <small data-copy="sequenceHint"></small>
+        </label>
+        <label id="label-time-zone" hidden>
+          <span data-copy="labelTimeZone"></span>
+          <select id="time-zone"></select>
+        </label>
         <label id="label-slot">
           <span id="label-slot-text" data-copy="labelSlotMinutes"></span>
           <input id="slot-minutes" type="number" min="1" max="1440" step="1" />
@@ -508,6 +517,7 @@
         el("order").replaceChildren(
           new Option(copy.orderRandom, "random"), new Option(copy.orderName, "name"),
           new Option(copy.orderModified, "modified"), new Option(copy.orderCreated, "created"),
+          new Option(copy.orderDaily, "daily"),
         );
         el("brightness-down").setAttribute("aria-label", copy.labelBrightnessBoost + " −");
         el("brightness-up").setAttribute("aria-label", copy.labelBrightnessBoost + " +");
@@ -590,6 +600,23 @@
         }
       }
 
+      function showSchedule() {
+        const daily = el("order").value === "daily";
+        el("label-slot").hidden = daily;
+        el("label-sequence").hidden = el("label-time-zone").hidden = !daily;
+      }
+
+      function setTimeZone(value = "Europe/Berlin") {
+        const select = el("time-zone");
+        if (!select.length) {
+          const zones = Intl.supportedValuesOf?.("timeZone") || ["Europe/Berlin", "America/New_York", "Asia/Tokyo"];
+          for (const zone of new Set(["UTC", ...zones])) select.add(new Option(zone, zone));
+        }
+        // Keep aliases and previously saved IANA names on older WebViews.
+        select.value = value;
+        if (select.selectedIndex < 0) select.add(new Option(value, value, false, true));
+      }
+
       function setBrightness(value) {
         const level = normalizeBrightnessBoost(value);
         el("brightness-value").textContent = level;
@@ -610,6 +637,8 @@
           folderName: selected?.name || "",
           folderResourceKeyPrivate: selected?.resourceKey || "",
           order: el("order").value,
+          sequenceStart: el("sequence-start").value,
+          timeZone: el("time-zone").value,
           fit: document.querySelector('[data-fit][aria-checked="true"]').dataset.fit,
           slotMinutes: clampSlotMinutes(el("slot-minutes").value || 60),
           showFilename: el("show-filename").checked,
@@ -622,9 +651,13 @@
         for (const [tab, mode] of [["tab-public", "public"], ["tab-private", "serviceAccount"]]) {
           el(tab).onclick = () => { setMode(mode); postSettings(); };
         }
-        for (const id of ["folder-url", "folder-resource-key", "api-key", "order", "show-filename"]) {
+        for (const id of ["folder-url", "folder-resource-key", "api-key", "time-zone", "show-filename"]) {
           el(id).oninput = postSettings;
         }
+        el("order").oninput = () => { showSchedule(); postSettings(); };
+        el("sequence-start").onchange = event => {
+          if (event.target.validity.valid) postSettings();
+        };
         account.oninput = () => {
           clearFolders();
           syncAccount();
@@ -693,6 +726,9 @@
         if (selected && !folders.some((entry) => entry.id === selected.id)) folders.unshift(selected);
         syncFolders();
         el("order").value = values.order || "random";
+        el("sequence-start").value = values.sequenceStart || "";
+        setTimeZone(values.timeZone || "Europe/Berlin");
+        showSchedule();
         setFit(values.fit === "contain" ? "contain" : "cover");
         el("slot-minutes").value = clampSlotMinutes(values.slotMinutes);
         el("show-filename").checked = [true, "true", 1, "1"].includes(values.showFilename);

@@ -1,8 +1,8 @@
 ---
 slug: apple-photos-gallery
 name: Apple Photos Gallery
-version: 0.2.0
-description: Shows a random or numbered image from a public Apple Photos shared album.
+version: 0.3.0
+description: Shows a random, numbered or daily photo from a public Apple Photos shared album.
 renderPage: ./render.html
 configUrl: /apple-photos-gallery/config.json
 apiUrl: /apple-photos-gallery/api/data
@@ -16,7 +16,7 @@ screenshots:
 
 # Apple Photos Gallery
 
-OpenIntegration screen for showing a photo from a public iCloud shared album. It can pick a random image or a fixed 1-based photo number, then render it as a full-screen cover or contained image.
+OpenIntegration screen for showing a photo from a public iCloud shared album. It can pick a random image, a fixed 1-based photo number or a daily photo, then render it as a full-screen cover or contained image.
 
 ## Links
 
@@ -52,11 +52,19 @@ The renderer posts the album link to `./api/data` as JSON. For direct API reques
 ## Settings
 
 - `albumUrl`: public iCloud shared album URL, or the token from the share URL
-- `selection`: `random` or `number`
+- `selection`: `random` (default), `number` or `daily`
 - `photoNumber`: 1-based photo position when `selection` is `number`
 - `fit`: `cover` or `contain`
 - `showMetadata`: show album metadata
 - `showCaptureDate`: show capture date when available
+
+## One photo per day
+
+Choose `daily` to show the oldest photo first, with undated photos last. A stable photo ID breaks ties. This order applies only to the daily sequence. The hosted preview skips local settings storage, including the album link.
+
+The first refresh after local midnight selects the next position. Refreshing several times on one date keeps the same photo if the album is unchanged. The display follows its normal sync schedule. Skipped dates advance the sequence and the last photo wraps to the first. Adding, removing or reordering photos can change the selected position.
+
+For a continuous sequence set `sequenceStart` to the date of the first photo, such as `2027-03-27`. Earlier dates wrap backwards. A blank date restarts at the first photo every January 1. The default `timeZone` is `Europe/Berlin`. When deploying a single integration, include `applications/_shared/photo-sequence.js` alongside its directory for this mode.
 
 ## Language Support
 

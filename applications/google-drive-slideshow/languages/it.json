@@ -48,5 +48,10 @@
   "linkShareFolder": "Condividi cartella",
   "secretHint": "Usa un account di servizio dedicato a queste foto. La chiave viene salvata nelle impostazioni. Usa solo dati di prova nell’anteprima.",
   "slotHint": "Fai coincidere l’intervallo con la frequenza di aggiornamento dello schermo.",
-  "foldersFailed": "Impossibile caricare le cartelle. Controlla la chiave JSON, l’API Drive e le autorizzazioni."
+  "foldersFailed": "Impossibile caricare le cartelle. Controlla la chiave JSON, l’API Drive e le autorizzazioni.",
+  "orderDaily": "Ogni giorno per nome del file",
+  "labelSequenceStart": "Data di inizio",
+  "labelTimeZone": "Fuso orario",
+  "sequenceHint": "La prima foto appare in questa data. Senza data, la sequenza ricomincia ogni 1° gennaio. Il primo aggiornamento dopo mezzanotte mostra la foto successiva.",
+  "invalidSequence": "Controlla la data di inizio e il fuso orario della sequenza."
 }

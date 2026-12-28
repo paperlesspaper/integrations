@@ -48,5 +48,10 @@
   "linkShareFolder": "Ordner freigeben",
   "secretHint": "Nutze ein eigenes Dienstkonto nur für diese Fotos. Der Schlüssel wird in den Einstellungen gespeichert. Verwende in der Vorschau nur Testdaten.",
   "slotHint": "Stimme das Intervall auf die Aktualisierung des Displays ab.",
-  "foldersFailed": "Ordner konnten nicht geladen werden. Prüfe den JSON-Schlüssel, die Drive API und die Freigabe."
+  "foldersFailed": "Ordner konnten nicht geladen werden. Prüfe den JSON-Schlüssel, die Drive API und die Freigabe.",
+  "orderDaily": "Täglich nach Dateiname",
+  "labelSequenceStart": "Startdatum",
+  "labelTimeZone": "Zeitzone",
+  "sequenceHint": "Am Startdatum erscheint das erste Foto. Ohne Datum beginnt die Reihe jedes Jahr am 1. Januar. Ab Mitternacht gilt beim nächsten Abruf das nächste Foto.",
+  "invalidSequence": "Prüfe das Startdatum und die Zeitzone für die tägliche Bildfolge."
 }

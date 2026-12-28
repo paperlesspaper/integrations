@@ -9,6 +9,7 @@ const script = await readFile(new URL('../public/runner.js', import.meta.url), '
 for (const [slug, field, secret] of [
   ['meal-plan-calendar', 'calendarUrl', true],
   ['immich-photos', 'apiKey', true],
+  ['nextcloud-photos', 'appPassword', true],
   ['finance-snapshot', 'customSymbols', false],
 ]) {
   test(`hosted preview uses the correct input and warning for ${slug}.${field}`, async t => {
@@ -23,7 +24,7 @@ for (const [slug, field, secret] of [
   });
 }
 
-for (const slug of ['google-drive-slideshow', 'finance-snapshot']) {
+for (const slug of ['google-drive-slideshow', 'apple-photos-gallery', 'nextcloud-photos', 'finance-snapshot']) {
   test('hosted preview respects settings cache preference for ' + slug, async t => {
     const config = JSON.parse(await readFile(new URL('../applications/' + slug + '/config.json', import.meta.url)));
     const html = createRunPage({ config, slug, renderPath: '/' + slug + '/render.html' });

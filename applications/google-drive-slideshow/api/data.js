@@ -14,7 +14,7 @@ const imageMimeTypes = new Set([
   "image/gif",
 ]);
 const imageExtensions = [".jpg", ".jpeg", ".png", ".webp", ".gif"];
-const photoOrders = new Set(["name", "modified", "created", "random"]);
+const photoOrders = new Set(["name", "modified", "created", "random", "daily"]);
 
 function stringValue(value) {
   return String(value ?? "").trim();
@@ -94,16 +94,25 @@ async function connection(query, mode, signal) {
 
 export default async function handler(context) {
   return driveRequest(context, async (query, signal) => {
+    const order = normalizePhotoOrder(query.order);
+    let day;
+    if (order === "daily") {
+      const { sequenceDay } = await import("../../_shared/photo-sequence.js");
+      try {
+        day = sequenceDay(query);
+      } catch {
+        throw new DriveSlideshowError("Check the sequence date and time zone.", "sequence");
+      }
+    }
     const mode = inferConnectionMode(query);
     const drive = await connection(query, mode, signal);
     const entries = drive ? await listFiles({ ...drive, signal }) : samples;
-    const order = normalizePhotoOrder(query.order);
     const files = sortFiles(drive ? entries.filter(isImageFile) : entries, order);
     if (!entries.length) throw new DriveSlideshowError("This folder is empty.", "empty");
     if (!files.length) throw new DriveSlideshowError("No supported images in this folder.", "unsupported");
 
-    const slotMinutes = clampSlotMinutes(query.slotMinutes);
-    const slot = Math.floor(Date.now() / (slotMinutes * 60_000));
+    const slotMinutes = order === "daily" ? 1440 : clampSlotMinutes(query.slotMinutes);
+    const slot = day ?? Math.floor(Date.now() / (slotMinutes * 60_000));
     const paperId = stringValue(query.paperId) || drive?.folderId || "preview";
     const index = pickIndex(files.length, order, slot, paperId);
     const file = files[index];

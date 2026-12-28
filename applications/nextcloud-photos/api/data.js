@@ -24,6 +24,7 @@ function normalizeServerUrl(input) {
     throw new Error("Nextcloud URL must use http or https.");
   }
 
+  if (url.username || url.password) throw new Error("Use the separate Nextcloud credential fields.");
   url.hash = "";
   url.search = "";
   url.pathname = url.pathname.replace(/\/+$/, "");
@@ -129,12 +130,6 @@ function requestXml() {
 </d:propfind>`;
 }
 
-async function responseError(response, label) {
-  const body = await response.text().catch(() => "");
-  const concise = body.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 220);
-  return `${label} failed with ${response.status}${concise ? `: ${concise}` : ""}`;
-}
-
 async function listAlbum(serverUrl, auth, albumName) {
   const url = albumUrl(serverUrl, auth.userId, albumName);
   const response = await fetch(url, {
@@ -152,7 +147,7 @@ async function listAlbum(serverUrl, auth, albumName) {
   });
 
   if (!response.ok) {
-    throw new Error(await responseError(response, "Nextcloud album request"));
+    throw new Error("Nextcloud album request failed with " + response.status);
   }
 
   const photos = parseAlbum(await response.text());
@@ -168,18 +163,26 @@ function timestamp(photo) {
   return Number.isFinite(value) ? value : 0;
 }
 
-function dailyIndex(albumName, length) {
+function dailyShuffleIndex(albumName, length) {
   const day = new Date().toISOString().slice(0, 10);
   const hash = crypto.createHash("sha256").update(`${day}:${albumName}`).digest();
   return hash.readUInt32BE(0) % length;
 }
 
-function selectPhoto(photos, query, albumName) {
+async function selectPhoto(photos, query, albumName) {
   const selection = stringValue(query.selection) || "daily";
   let ordered = [...photos];
   let index;
 
-  if (selection === "newest" || selection === "oldest") {
+  if (selection === "sequence") {
+    const { dailyIndex } = await import("../../_shared/photo-sequence.js");
+    const byName = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+    ordered.sort((a, b) => byName.compare(a.name, b.name) ||
+      (a.href || a.name).localeCompare(b.href || b.name, "en"));
+    index = dailyIndex({
+      sequenceStart: query.sequenceStart, timeZone: query.timeZone, count: ordered.length,
+    });
+  } else if (selection === "newest" || selection === "oldest") {
     ordered.sort((a, b) => timestamp(a) - timestamp(b));
     index = selection === "newest" ? ordered.length - 1 : 0;
   } else if (selection === "number") {
@@ -191,7 +194,7 @@ function selectPhoto(photos, query, albumName) {
   } else if (selection === "random") {
     index = crypto.randomInt(0, ordered.length);
   } else {
-    index = dailyIndex(albumName, ordered.length);
+    index = dailyShuffleIndex(albumName, ordered.length);
   }
 
   return { photo: ordered[index], index: index + 1, count: ordered.length };
@@ -223,7 +226,7 @@ async function fetchPhoto(serverUrl, auth, photo) {
   });
 
   if (!response.ok) {
-    throw new Error(await responseError(response, "Nextcloud photo request"));
+    throw new Error("Nextcloud photo request failed with " + response.status);
   }
 
   const contentType = (response.headers.get("content-type") || photo.contentType || "image/jpeg").split(";")[0];
@@ -236,10 +239,14 @@ async function fetchPhoto(serverUrl, auth, photo) {
     throw new Error(`Selected photo is larger than the 25 MB limit (${photo.name}).`);
   }
 
-  const bytes = Buffer.from(await response.arrayBuffer());
-  if (bytes.length > maxImageBytes) {
-    throw new Error(`Selected photo is larger than the 25 MB limit (${photo.name}).`);
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of response.body) {
+    size += chunk.length;
+    if (size > maxImageBytes) throw new Error("Selected photo is larger than the 25 MB limit.");
+    chunks.push(chunk);
   }
+  const bytes = Buffer.concat(chunks, size);
 
   return `data:${contentType};base64,${bytes.toString("base64")}`;
 }
@@ -253,7 +260,7 @@ function sampleSvg(_title, _subtitle, palette, scene) {
   return `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
 }
 
-function sampleResponse(query) {
+async function sampleResponse(query) {
   const albumName = stringValue(query.albumName) || "Family Moments";
   const samples = [
     { name: "lake-morning.jpg", modifiedAt: "2026-06-14T08:24:00Z", imageDataUrl: sampleSvg("Lake morning", "A quiet start in the mountains", ["#6bb6df", "#ffd65a", "#355b76", "#183c48"], "mountains") },
@@ -261,7 +268,7 @@ function sampleResponse(query) {
     { name: "alpine-evening.jpg", modifiedAt: "2026-07-05T19:12:00Z", imageDataUrl: sampleSvg("Alpine evening", "The last light above the valley", ["#e9a36b", "#fff1b0", "#6d596b", "#2c3f3e"], "mountains") },
     { name: "weekend-ridge.jpg", modifiedAt: "2026-07-10T13:05:00Z", imageDataUrl: sampleSvg("Weekend ridge", "High above the tree line", ["#78b5d1", "#ffe07b", "#4d6f7d", "#213d35"], "mountains") },
   ];
-  const selected = selectPhoto(samples, query, albumName);
+  const selected = await selectPhoto(samples, query, albumName);
   return {
     source: "sample",
     albumName,
@@ -272,7 +279,12 @@ function sampleResponse(query) {
   };
 }
 
-export default async function handler({ query }) {
+export default async function handler({ query, request }) {
+  if (query.passwordSource === "header") {
+    const password = request?.headers?.["x-nextcloud-app-password"];
+    if (!password) throw new Error("Missing Nextcloud app password header.");
+    query = { ...query, appPassword: password };
+  }
   const connectionFields = [query.serverUrl, query.username, query.userId, query.appPassword].map(stringValue);
   if (connectionFields.every((value) => !value)) {
     return sampleResponse(query);
@@ -281,7 +293,7 @@ export default async function handler({ query }) {
   const serverUrl = normalizeServerUrl(query.serverUrl);
   const auth = credentials(query);
   const photos = await listAlbum(serverUrl, auth, auth.albumName);
-  const selected = selectPhoto(photos, query, auth.albumName);
+  const selected = await selectPhoto(photos, query, auth.albumName);
   const imageDataUrl = await fetchPhoto(serverUrl, auth, selected.photo);
 
   return {

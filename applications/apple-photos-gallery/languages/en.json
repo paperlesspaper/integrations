@@ -13,5 +13,6 @@
   "imageFailed": "Resolved image URL could not be loaded.",
   "imageAlt": "Apple Photos image {index} of {total}",
   "photoCount": "Photo {index} / {total}",
-  "photoDetailsLabel": "Photo details"
+  "photoDetailsLabel": "Photo details",
+  "invalidSequence": "Check the start date and time zone for the daily sequence."
 }

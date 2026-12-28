@@ -48,5 +48,10 @@
   "linkShareFolder": "Compartir carpeta",
   "secretHint": "Usa una cuenta de servicio exclusiva para estas fotos. La clave se guarda en los ajustes. Usa solo datos de prueba en la vista previa.",
   "slotHint": "Haz coincidir el intervalo con la frecuencia de actualización de la pantalla.",
-  "foldersFailed": "No se pudieron cargar las carpetas. Comprueba la clave JSON, la API de Drive y los permisos."
+  "foldersFailed": "No se pudieron cargar las carpetas. Comprueba la clave JSON, la API de Drive y los permisos.",
+  "orderDaily": "Cada día por nombre de archivo",
+  "labelSequenceStart": "Fecha de inicio",
+  "labelTimeZone": "Zona horaria",
+  "sequenceHint": "La primera foto aparece en esta fecha. Sin fecha, la serie se reinicia cada 1 de enero. La primera actualización después de medianoche muestra la foto siguiente.",
+  "invalidSequence": "Comprueba la fecha de inicio y la zona horaria de la secuencia."
 }

@@ -1,8 +1,8 @@
 {
   "name": "Google Drive Slideshow",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "status": "alpha",
-  "description": "Shows one image at a time from a Google Drive folder (public link or private folder via your service account), advancing on a fixed time slot.",
+  "description": "Shows one photo from a public or private Google Drive folder per interval or local calendar day.",
   "renderPage": "./render.html",
   "settingsPage": "./settings.html",
   "settingsPageOnly": true,
@@ -20,6 +20,8 @@
     "folderName": "",
     "folderResourceKeyPrivate": "",
     "order": "random",
+    "sequenceStart": "",
+    "timeZone": "Europe/Berlin",
     "fit": "cover",
     "slotMinutes": 60,
     "showFilename": false,
@@ -107,8 +109,25 @@
           "random",
           "name",
           "modified",
-          "created"
+          "created",
+          "daily"
         ]
+      },
+      "sequenceStart": {
+        "type": "string",
+        "title": "Sequence start",
+        "description": "The first photo appears on this date (YYYY-MM-DD) in daily mode. Leave blank to restart every January 1.",
+        "default": "",
+        "format": "date",
+        "inStettingsPage": true
+      },
+      "timeZone": {
+        "type": "string",
+        "title": "Time zone",
+        "description": "Local midnight for daily mode. Use an IANA zone such as Europe/Berlin.",
+        "default": "Europe/Berlin",
+        "format": "timezone",
+        "inStettingsPage": true
       },
       "fit": {
         "type": "string",
