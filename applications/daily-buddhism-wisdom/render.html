@@ -334,7 +334,8 @@
           });
         }
 
-        async function loadMessages(payload) {
+        let renderRequest = 0;
+        async function loadMessages(payload, request) {
           let result;
 
           if (typeof loadLanguageJson === "function") {
@@ -364,6 +365,7 @@
             };
           }
 
+          if (request !== renderRequest) return;
           messages = { ...defaultMessages, ...result.messages };
           currentLanguage = result.language || "en";
           document.documentElement.lang = currentLanguage;
@@ -391,9 +393,11 @@
         }
 
         async function renderPayload(payload) {
+          const request = ++renderRequest;
           try {
             markLoading?.();
-            await loadMessages(payload);
+            await loadMessages(payload, request);
+            if (request !== renderRequest) return;
             const settings = mergeSettings(
               defaults,
               getSettings(payload),
@@ -409,6 +413,8 @@
               }
             });
             params.set("language", currentLanguage);
+            params.delete("displayAt");
+            if (payload?.meta?.displayAt) params.set("displayAt", payload.meta.displayAt);
 
             const response = await fetch(`./api/data?${params.toString()}`, {
               cache: "no-store",
@@ -419,6 +425,7 @@
             }
 
             const data = await response.json();
+            if (request !== renderRequest) return;
             const screen = document.getElementById("screen");
             const wisdom = document.getElementById("wisdom");
             const hiddenMessage = document.getElementById("hidden-message");
@@ -455,6 +462,7 @@
               dayOfYear: data.dayOfYear,
             });
           } catch (error) {
+            if (request !== renderRequest) return;
             markError(error);
             document.body.innerHTML = `<main class="pp-screen"><h1 class="pp-title pp-error">${escapeHtml(t("errorTitle"))}</h1><p>${escapeHtml(error.message)}</p></main>`;
           }

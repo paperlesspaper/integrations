@@ -1,3 +1,5 @@
+import { displayDate } from "../../_shared/display-time.js";
+
 const targetLanguages = {
   "Brazilian Portuguese": {
     code: "pt-BR",
@@ -263,7 +265,7 @@ function normalizeTranslationLanguage(value) {
   return key === "de" ? "de" : "en";
 }
 
-function normalizeDayKey(value) {
+function normalizeDayKey(value, displayAt) {
   const raw = String(value || "").trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
     const date = new Date(raw);
@@ -271,7 +273,7 @@ function normalizeDayKey(value) {
       return raw;
     }
   }
-  return new Date().toISOString().slice(0, 10);
+  return displayDate(displayAt).toISOString().slice(0, 10);
 }
 
 function hashString(value) {
@@ -301,7 +303,7 @@ function practicePrompt(word, translationLanguage) {
 export default async function handler({ query }) {
   const targetLanguage = normalizeTargetLanguage(query.targetLanguage || query.language);
   const translationLanguage = normalizeTranslationLanguage(query.translationLanguage);
-  const dayKey = normalizeDayKey(query.date);
+  const dayKey = normalizeDayKey(query.date, query.displayAt);
   const seed = String(query.seed || "");
   const language = targetLanguages[targetLanguage];
   const { entry, index } = pickEntry(language.entries, dayKey, targetLanguage, seed);

@@ -94,6 +94,7 @@
         const defaultMessages = {
           "loading": "Loading...",
           "updated": "Updated",
+          "fixed": "Fixed quote",
           "from": "from",
           "errorTitle": "Quote could not load",
           "apiFailed": "API failed with {status}"
@@ -117,12 +118,13 @@
           });
         }
 
-        async function loadMessages(payload) {
+        let renderRequest = 0;
+        async function loadMessages(payload, request) {
           const loader = window.PaperlessOpenIntegration.loadLanguageJson;
           let result;
 
           if (typeof loader === "function") {
-            result = await loader(payload);
+            result = await loader(payload, { supported: ["en", "de", "fr", "es", "it"] });
           } else {
             const requested = String(payload?.meta?.language || "en").trim();
             const requestedBase = requested.split("-")[0].toLowerCase();
@@ -148,6 +150,7 @@
             };
           }
 
+          if (request !== renderRequest) return;
           messages = { ...defaultMessages, ...result.messages };
           currentLanguage = result.language || "en";
           document.documentElement.lang = currentLanguage;
@@ -156,44 +159,50 @@
         }
 
         async function renderPayload(payload) {
+          const request = ++renderRequest;
           try {
             markLoading?.();
-          await loadMessages(payload);
-          const settings = mergeSettings(
-            getSettings(payload),
-            getQuerySettings(),
-          );
-          const params = new URLSearchParams(settings);
-          const response = await fetch(`./api/data?${params.toString()}`, {
-            cache: "no-store",
-          });
+            await loadMessages(payload, request);
+            if (request !== renderRequest) return;
+            const settings = mergeSettings(
+              getSettings(payload),
+              getQuerySettings(),
+            );
+            const params = new URLSearchParams();
+            if (settings.index != null) params.set("index", settings.index);
+            if (payload?.meta?.displayAt) params.set("displayAt", payload.meta.displayAt);
+            const response = await fetch(`./api/data?${params.toString()}`, {
+              cache: "no-store",
+            });
 
-          if (!response.ok) {
-            throw new Error(t("apiFailed", { status: response.status }));
-          }
+            if (!response.ok) {
+              throw new Error(t("apiFailed", { status: response.status }));
+            }
 
-          const data = await response.json();
-          document.getElementById("quote").innerHTML =
-            `&ldquo;${escapeHtml(data.quote)}&rdquo;`;
-          document.getElementById("author").innerHTML =
-            `- ${escapeHtml(data.author)}`;
-          document.getElementById("updated").textContent = new Date(
-            data.updatedAt,
-          ).toLocaleDateString();
+            const data = await response.json();
+            if (request !== renderRequest) return;
+            document.getElementById("quote").innerHTML =
+              `&ldquo;${escapeHtml(data.quote)}&rdquo;`;
+            document.getElementById("author").innerHTML =
+              `- ${escapeHtml(data.author)}`;
+            document.getElementById("updated").textContent = data.fixed
+              ? t("fixed")
+              : new Date(data.dayKey || data.updatedAt).toLocaleDateString(currentLanguage, { timeZone: "UTC" });
 
-          fitHyphenatedText(document.getElementById("quote"), {
-            min: 28,
-            max: 240,
-            step: 2,
-            tolerance: 20,
-            lineBreak: "balance",
-            fitParent: document.querySelector(".quote-card"),
-          });
-          fitToScreen();
-          markReady({ author: data.author });
+            fitHyphenatedText(document.getElementById("quote"), {
+              min: 28,
+              max: 240,
+              step: 2,
+              tolerance: 20,
+              lineBreak: "balance",
+              fitParent: document.querySelector(".quote-card"),
+            });
+            fitToScreen();
+            markReady({ author: data.author });
           } catch (error) {
+            if (request !== renderRequest) return;
             markError(error);
-            document.body.innerHTML = `<main class="pp-screen"><h1 class="pp-title pp-error">${escapeHtml(t("errorTitle"))}</h1><p>${error.message}</p></main>`;
+            document.body.innerHTML = `<main class="pp-screen"><h1 class="pp-title pp-error">${escapeHtml(t("errorTitle"))}</h1><p>${escapeHtml(error.message)}</p></main>`;
           }
         }
 

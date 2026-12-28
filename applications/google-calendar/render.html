@@ -272,7 +272,9 @@
           const overrides = mergeSettings(getSettings(payload), getQuerySettings());
           const rawSettings = mergeSettings(defaults, overrides);
           const settings = normalizeCalendarSettings(overrides, defaults);
-          const now = rawSettings.now || undefined;
+          const scheduled = Date.parse(payload?.meta?.displayAt);
+          const lead = scheduled - Date.now();
+          const now = rawSettings.now || (lead > 0 && lead <= 30 * 60_000 ? scheduled : undefined);
           applyColorTheme(rawSettings.color, { defaultTheme: defaults.color });
 
           const payloadEvents = extractEvents(payload);

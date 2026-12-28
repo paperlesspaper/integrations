@@ -301,6 +301,19 @@ test(
           ["Mittwoch", "Donnerstag", "Freitag"]);
         if (firstHour === 23) {
           assert.match(await page.$eval(".summary-time", el => el.textContent), /^00/);
+          await page.evaluate(() => {
+            Date.now = () => Date.parse("2026-11-24T22:57:00Z");
+            document.documentElement.dataset.paperlessRenderStatus = "pending";
+            window.postMessage({ type: "INIT", data: { meta: {
+              language: "de", displayAt: "2026-11-24T23:01:00Z",
+              pluginSettings: { showDate: true, displayLastUpdated: true },
+            } } }, location.origin);
+          });
+          await page.waitForFunction(() => document.documentElement.dataset.paperlessRenderStatus === "ready");
+          assert.equal(await page.$eval(".today-forecast h2", el => el.textContent), "Heute");
+          assert.match(await page.$eval(".location-date", el => el.textContent), /25/);
+          assert.deepEqual(await page.$$eval(".summary-day", els => els.map(el => el.textContent)),
+            ["Donnerstag", "Freitag", "Samstag"]);
         }
       }
       for (const [width, height] of [[480, 800], [800, 480], [1200, 1600], [1600, 1200]]) {
@@ -323,6 +336,33 @@ test(
         }
       }
       weather.forecast.list = originalList;
+      // Reproduce a slow first request completing after a newer INIT in the same frame.
+      await page.evaluate(async () => {
+        const fixture = await (await fetch("./api/data?kind=all")).json();
+        const original = window.fetch;
+        const slow = new Promise(resolve => { window.releaseOld = resolve; });
+        window.fetch = async (input, options) => {
+          if (!String(input).includes("./api/data")) return original(input, options);
+          const name = new URL(input, location.href).searchParams.get("location");
+          if (name === "Old") { window.oldStarted = true; await slow; }
+          return Response.json({ ...fixture, currentWeather: { ...fixture.currentWeather, name } });
+        };
+        window.sendLocation = locationName => window.postMessage({ type: "INIT", data: { meta: {
+          pluginSettings: { location: locationName, kind: "simple" },
+        } } }, window.location.origin);
+        window.sendLocation("Old");
+      });
+      await page.waitForFunction(() => window.oldStarted, { timeout: 5000 });
+      await page.evaluate(() => window.sendLocation("New"));
+      await page.waitForFunction(() => document.querySelector(".location-name")?.textContent === "New", { timeout: 5000 });
+      const location = await page.evaluate(async () => {
+        const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+        window.releaseOld();
+        await frame();
+        await frame();
+        return document.querySelector(".location-name")?.textContent;
+      });
+      assert.equal(location, "New");
       for (const [width, height, color] of [[480, 264, "blue-light"], [264, 480, "red-dark"], [396, 480, "light"], [480, 396, "dark"], [800, 480, "light"]]) {
         await page.setViewport({ width, height });
         await page.goto(`${childOrigin}/weather/render.html?kind=forecast-summary&location=Dresden&language=de&displayLastUpdated=true&color=${color}`);

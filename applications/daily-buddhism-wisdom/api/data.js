@@ -1,3 +1,5 @@
+import { displayDate, utcDayOfYear } from "../../_shared/display-time.js";
+
 const apiBaseUrl = "https://buddha-api.com/api";
 
 const fallbackEntries = [
@@ -49,15 +51,6 @@ function pickLanguage(value) {
     : supportedLanguages.has(base)
       ? base
       : "en";
-}
-
-function getDayOfYear(date = new Date()) {
-  const start = new Date(date.getFullYear(), 0, 0);
-  const diff =
-    date -
-    start +
-    (start.getTimezoneOffset() - date.getTimezoneOffset()) * 60000;
-  return Math.floor(diff / 86400000);
 }
 
 function pickAuthor(value) {
@@ -139,10 +132,14 @@ async function fetchDailyQuote(author) {
 export default async function handler({ query }) {
   const language = pickLanguage(query.language);
   const author = pickAuthor(query.author || query.by);
-  const dayOfYear = getDayOfYear();
+  const now = new Date();
+  const dayOfYear = utcDayOfYear(displayDate(query.displayAt, now));
   let entry;
 
   if (language === "de") {
+    entry = fallbackEntry(dayOfYear, language, "local");
+  } else if (dayOfYear !== utcDayOfYear(now)) {
+    // The upstream /today endpoint still serves the previous day's text.
     entry = fallbackEntry(dayOfYear, language, "local");
   } else {
     try {

@@ -1,3 +1,5 @@
+import { displayDate, utcDayOfYear } from '../../_shared/display-time.js';
+
 const quotes = [
   ['The secret of getting ahead is getting started.', 'Mark Twain'],
   ['Simplicity is the ultimate sophistication.', 'Leonardo da Vinci'],
@@ -30,20 +32,20 @@ function normalizeIndex(value) {
     return Math.abs(Math.floor(number)) % quotes.length;
   }
 
-  const today = new Date();
-  const start = new Date(Date.UTC(today.getUTCFullYear(), 0, 0));
-  const diff = today - start;
-  const day = Math.floor(diff / 86400000);
-  return day % quotes.length;
+  return null;
 }
 
 export default async function handler({ query }) {
+  const now = new Date();
+  const day = displayDate(query.displayAt, now);
   const index = normalizeIndex(query.index);
-  const [quote, author] = quotes[index];
+  const [quote, author] = quotes[index ?? (utcDayOfYear(day) % quotes.length)];
 
   return {
     quote,
     author,
-    updatedAt: new Date().toISOString(),
+    fixed: index !== null,
+    dayKey: day.toISOString().slice(0, 10),
+    updatedAt: now.toISOString(),
   };
 }

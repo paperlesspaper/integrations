@@ -1,3 +1,5 @@
+import { displayDate } from '../../_shared/display-time.js';
+
 const dayKeys = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const regionNames = {
   off: 'Off',
@@ -332,7 +334,8 @@ function alternateDayLabel(date, locale, calendar) {
 }
 
 export default async function handler({ query }) {
-  const now = new Date();
+  const generatedAt = new Date();
+  const now = displayDate(query.displayAt, generatedAt);
   const locale = normalizeLocale(query.locale);
   const weekStartName = normalizeEnum(query.weekStart, dayKeys, 'monday');
   const weeklyHolidayName = normalizeEnum(query.weeklyHoliday, ['off', ...dayKeys], 'sunday');
@@ -434,6 +437,6 @@ export default async function handler({ query }) {
       monthOffset,
       monthCount,
     },
-    updatedAt: now.toISOString(),
+    updatedAt: generatedAt.toISOString(),
   };
 }

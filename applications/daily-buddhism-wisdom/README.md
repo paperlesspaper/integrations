@@ -1,6 +1,6 @@
 # Daily Buddhism Wisdom
 
-Shows the daily quote from [Buddha API](https://buddha-api.com/) on a paperlesspaper display. A small local fallback is used if the remote quote cannot be loaded.
+English cards use [Buddha API](https://buddha-api.com/) when available. German cards, offline fallback and cards prepared in advance for the next UTC day use a local three-entry rotation. The day number follows UTC.
 
 ## Links
 
@@ -22,7 +22,7 @@ Shows the daily quote from [Buddha API](https://buddha-api.com/) on a paperlessp
 - `lineHeight`: adjust line spacing.
 - `showAttribution`: show or hide the author and source line.
 - `showDay`: show or hide the current day-of-year number.
-- `author`: optionally restrict the daily quote to Buddha, Dalai Lama, Dogen, or Thich Nhat Hanh.
+- `author` filters quotes from the remote API only.
 
 ## Local URLs
 
