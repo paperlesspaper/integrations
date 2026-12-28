@@ -22,3 +22,26 @@ for (const [slug, field, secret] of [
     assert.equal(window.document.querySelector('#secret-warning').hidden, !secret);
   });
 }
+
+for (const slug of ['google-drive-slideshow', 'finance-snapshot']) {
+  test('hosted preview respects settings cache preference for ' + slug, async t => {
+    const config = JSON.parse(await readFile(new URL('../applications/' + slug + '/config.json', import.meta.url)));
+    const html = createRunPage({ config, slug, renderPath: '/' + slug + '/render.html' });
+    const { window } = new JSDOM(html, { runScripts: 'outside-only', url: 'https://preview.example.test/' + slug + '/run' });
+    t.after(() => window.close());
+    const logs = [];
+    window.console.log = (...args) => logs.push(args);
+    window.eval(script);
+    const editor = window.document.querySelector('#settings');
+    editor.value = JSON.stringify({ customSymbols: 'example-input', serviceAccountKey: 'example-key' });
+    editor.dispatchEvent(new window.Event('input'));
+    window.document.querySelector('#send').click();
+    assert.equal(JSON.stringify(window.localStorage).includes('example-input'), slug === 'finance-snapshot');
+    assert.doesNotMatch(JSON.stringify(logs), /example-key/);
+    if (slug === 'google-drive-slideshow') {
+      assert.equal(window.document.querySelectorAll('#form-fields input').length, 0);
+      assert.equal(window.document.querySelector('#secret-warning').hidden, false);
+      assert.doesNotMatch(JSON.stringify(window.localStorage), /example-key/);
+    }
+  });
+}

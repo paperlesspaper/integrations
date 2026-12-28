@@ -1,0 +1,146 @@
+{
+  "name": "Google Drive Slideshow",
+  "version": "0.2.1",
+  "status": "alpha",
+  "description": "Shows one image at a time from a Google Drive folder (public link or private folder via your service account), advancing on a fixed time slot.",
+  "renderPage": "./render.html",
+  "settingsPage": "./settings.html",
+  "settingsPageOnly": true,
+  "cachePreviewSettings": false,
+  "icon": "./assets/icon.png",
+  "nativeSettings": {
+    "color": "blue-light",
+    "connectionMode": "public",
+    "folderUrl": "",
+    "folderResourceKey": "",
+    "apiKey": "",
+    "serviceAccountKey": "",
+    "serviceAccountEmail": "",
+    "folderId": "",
+    "folderName": "",
+    "folderResourceKeyPrivate": "",
+    "order": "random",
+    "fit": "cover",
+    "slotMinutes": 60,
+    "showFilename": false,
+    "brightnessBoost": 0
+  },
+  "configVariants": [
+    {
+      "color": "blue-light",
+      "connectionMode": "public",
+      "folderUrl": "",
+      "folderResourceKey": "",
+      "apiKey": "",
+      "order": "random",
+      "fit": "cover",
+      "slotMinutes": 60,
+      "showFilename": false,
+      "brightnessBoost": 0
+    },
+    {
+      "color": "dark",
+      "connectionMode": "public",
+      "folderUrl": "",
+      "folderResourceKey": "",
+      "apiKey": "",
+      "order": "modified",
+      "fit": "contain",
+      "slotMinutes": 60,
+      "showFilename": true,
+      "brightnessBoost": 0
+    }
+  ],
+  "formSchema": {
+    "type": "object",
+    "properties": {
+      "connectionMode": {
+        "type": "string",
+        "inStettingsPage": true,
+        "enum": [
+          "public",
+          "serviceAccount"
+        ]
+      },
+      "folderUrl": {
+        "type": "string",
+        "inStettingsPage": true,
+        "format": "password"
+      },
+      "folderResourceKey": {
+        "type": "string",
+        "inStettingsPage": true,
+        "format": "password"
+      },
+      "apiKey": {
+        "type": "string",
+        "inStettingsPage": true,
+        "format": "password"
+      },
+      "serviceAccountKey": {
+        "type": "string",
+        "inStettingsPage": true,
+        "format": "password"
+      },
+      "serviceAccountEmail": {
+        "type": "string",
+        "inStettingsPage": true
+      },
+      "folderId": {
+        "type": "string",
+        "inStettingsPage": true,
+        "format": "password"
+      },
+      "folderName": {
+        "type": "string",
+        "inStettingsPage": true
+      },
+      "folderResourceKeyPrivate": {
+        "type": "string",
+        "inStettingsPage": true,
+        "format": "password"
+      },
+      "order": {
+        "type": "string",
+        "inStettingsPage": true,
+        "enum": [
+          "random",
+          "name",
+          "modified",
+          "created"
+        ]
+      },
+      "fit": {
+        "type": "string",
+        "inStettingsPage": true,
+        "enum": [
+          "cover",
+          "contain"
+        ]
+      },
+      "slotMinutes": {
+        "type": "integer",
+        "inStettingsPage": true,
+        "minimum": 1,
+        "maximum": 1440
+      },
+      "showFilename": {
+        "type": "boolean",
+        "inStettingsPage": true
+      },
+      "brightnessBoost": {
+        "type": "integer",
+        "inStettingsPage": true,
+        "minimum": 0,
+        "maximum": 3
+      }
+    }
+  },
+  "language": [
+    "en",
+    "de",
+    "fr",
+    "es",
+    "it"
+  ]
+}

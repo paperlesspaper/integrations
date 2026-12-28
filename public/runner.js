@@ -263,11 +263,15 @@ function cacheState(reason) {
       JSON.stringify({
         color: color.value,
         language: language?.value,
-        settings: settingsEditor.value,
+        settings: config.cachePreviewSettings === false ? undefined : settingsEditor.value,
         viewport: viewport.value,
       }),
     );
-    setPanel(devStatus, "Cached", escapeText(reason));
+    if (config.cachePreviewSettings === false) {
+      setPanel(devStatus, "Session only", "Plugin settings are not cached.");
+    } else {
+      setPanel(devStatus, "Cached", escapeText(reason));
+    }
   } catch (error) {
     setPanel(devStatus, "Cache unavailable", escapeText(error.message || error));
   }
@@ -276,7 +280,7 @@ function cacheState(reason) {
 function hydrateCachedState() {
   const state = readCachedState();
 
-  if (typeof state.settings === "string") {
+  if (config.cachePreviewSettings !== false && typeof state.settings === "string") {
     settingsEditor.value = state.settings;
   }
 
@@ -782,7 +786,6 @@ function sendInit() {
     const payload = currentPayload();
     applyFrameTheme();
     resetFrameReadyMarkers();
-    console.log("[paperlesspaper-online-runner] sending INIT", payload);
     iframe.contentWindow?.postMessage(
       {
         type: "INIT",

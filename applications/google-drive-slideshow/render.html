@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <meta http-equiv="Content-Security-Policy" content="connect-src 'self'; img-src data:; base-uri 'none'">
+    <meta name="paperless:epd-optimize" content='{"intent":"natural"}'>
+    <title>Google Drive Slideshow</title>
+    <link rel="stylesheet" href="/assets/paperless.css">
+    <script src="/assets/paperless.iife.js"></script>
+    <style>
+      [hidden] { display: none !important; }
+      .photo-screen {
+        --gutter: clamp(8px, 3vmin, 32px);
+        position: relative;
+        display: grid;
+        width: 100vw;
+        height: 100vh;
+        grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+        overflow: hidden;
+      }
+      .photo-image {
+        width: 100%;
+        height: 100%;
+        min-width: 0;
+        min-height: 0;
+        object-fit: cover;
+        grid-area: 1 / 1;
+      }
+      .is-contain { padding: var(--gutter); gap: var(--gutter); }
+      .is-contain .photo-image { object-fit: contain; }
+      .is-contain:has(.photo-details[hidden]) { gap: 0; }
+      .photo-details {
+        grid-area: 2 / 1;
+        display: flex;
+        align-items: center;
+        gap: var(--gutter);
+        padding: 0 0 0 calc(var(--gutter) * .7);
+        border-left: clamp(4px, 1.3vmin, 12px) solid var(--pp-accent);
+        color: var(--pp-fg);
+        background: var(--pp-bg);
+        font-weight: 700;
+        font-size: clamp(14px, 4.3vmin, 40px);
+        line-height: 1.35;
+      }
+      .photo-screen:not(.is-contain) .photo-details {
+        position: absolute;
+        grid-area: auto;
+        inset: auto var(--gutter) var(--gutter);
+        padding: calc(var(--gutter) * .65) var(--gutter);
+      }
+      #photo-filename {
+        flex: 1;
+        min-width: 0;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        overflow: hidden;
+      }
+      #photo-position {
+        padding-left: var(--gutter);
+        border-left: 2px solid var(--pp-border);
+        white-space: nowrap;
+        font-size: .82em;
+        font-variant-numeric: tabular-nums;
+      }
+      .sample-badge {
+        position: absolute;
+        top: var(--gutter);
+        right: var(--gutter);
+        font-size: clamp(12px, 3.2vmin, 28px);
+        font-weight: 700;
+        background: var(--pp-bg);
+        color: var(--pp-fg);
+        padding: .3em .65em;
+        border-left: .35em solid var(--pp-accent);
+      }
+      .photo-status {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        align-content: center;
+        justify-items: center;
+        gap: 3vmin;
+        padding: 5vmin;
+        text-align: center;
+        background: var(--pp-bg);
+      }
+      .photo-status h1 { margin: 0; font-size: clamp(19px, 7vmin, 64px); line-height: 1.16; }
+      .photo-status p { margin: 0; max-width: 51ch; font-size: clamp(14px, 4.2vmin, 42px); line-height: 1.35; }
+      .photo-status::before { content: ""; background: var(--pp-accent); width: 14vmin; height: 1.4vmin; }
+      @media (orientation: portrait) and (max-width: 360px) {
+        .photo-details { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
+        #photo-position { border: 0; padding: 0; }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="website-has-loading-element"></div>
+    <main class="photo-screen" id="photo-screen">
+      <img class="photo-image" id="photo-image" alt="" hidden>
+      <section class="photo-details" id="photo-details" hidden>
+        <span id="photo-filename" dir="auto"></span>
+        <span id="photo-position"></span>
+      </section>
+      <span class="sample-badge" id="sample-badge" hidden></span>
+      <section class="photo-status" id="photo-status" role="status">
+        <h1>Google Drive Slideshow</h1>
+        <p></p>
+      </section>
+    </main>
+    <script type="module">
+      import { normalizeBrightnessBoost, brightnessBoostCssFilter, brightnessBoostEpdMeta,
+        defaultEpdOptimizeMeta } from "./assets/brightness-boost.js";
+      import { inferConnectionMode, normalizeServiceAccountKeyInput, languages, postDrive }
+        from "./assets/drive-connection.js";
+
+      const { waitForPayload, getSettings, getQuerySettings, mergeSettings, loadLanguageJson,
+        applyColorTheme, markLoading, markReady, markError } = window.PaperlessOpenIntegration;
+      const el = (id) => document.getElementById(id);
+      const screen = el("photo-screen");
+      const status = el("photo-status");
+      const details = el("photo-details");
+      const badge = el("sample-badge");
+      const meta = document.querySelector('meta[name="paperless:epd-optimize"]');
+      let currentRequest;
+      let displayedSource;
+
+      function connection(settings) {
+        const connectionMode = inferConnectionMode(settings);
+        if (connectionMode === "serviceAccount") {
+          return {
+            connectionMode, folderId: settings.folderId,
+            serviceAccountKey: normalizeServiceAccountKeyInput(settings.serviceAccountKey),
+            folderResourceKeyPrivate: settings.folderResourceKeyPrivate ?? settings.folderResourceKey,
+          };
+        }
+        return {
+          connectionMode, folderUrl: settings.folderUrl,
+          folderResourceKey: settings.folderResourceKey, apiKey: settings.apiKey,
+        };
+      }
+
+      function clearPhoto() {
+        displayedSource = undefined;
+        const image = el("photo-image");
+        image.removeAttribute("src");
+        image.alt = "";
+        image.hidden = true;
+        el("photo-filename").textContent = "";
+        details.hidden = badge.hidden = true;
+        meta.content = JSON.stringify(defaultEpdOptimizeMeta());
+      }
+
+      function showStatus(title, message) {
+        status.querySelector("h1").textContent = title;
+        status.querySelector("p").textContent = message;
+        status.hidden = false;
+      }
+
+      async function renderPayload(payload) {
+        currentRequest?.abort();
+        const controller = new AbortController();
+        currentRequest = controller;
+        const { signal } = controller;
+        markLoading();
+        let copy = {};
+        try {
+          const settings = getSettings(payload);
+          const source = connection(settings);
+          const host = payload?.meta || {};
+          const paperId = host.paperId || host.paperUUID || host.integrationInstanceId || host.pluginInstanceId;
+          // Never reuse a previous frame after credentials, account, paper or folder change.
+          const identity = JSON.stringify([paperId, source]);
+          if (identity !== displayedSource) {
+            clearPhoto();
+            showStatus("Google Drive Slideshow", "");
+          }
+          // URL overrides are only for presentation. Never take credentials or folder IDs from the URL.
+          const view = mergeSettings({ color: host.color || "blue-light" }, settings, getQuerySettings());
+          const { messages, language } = await loadLanguageJson(payload, { supported: languages });
+          if (signal.aborted) return;
+          copy = messages;
+          document.documentElement.lang = language;
+          applyColorTheme(view.color, { defaultTheme: "blue-light" });
+          if (!displayedSource) showStatus(copy.title, copy.loading);
+          const data = await postDrive("data", {
+            ...source, paperId, order: view.order, slotMinutes: view.slotMinutes,
+          }, signal);
+          if (signal.aborted) return;
+          const sample = data.source === "sample";
+          if (!(sample ? /^data:image\/svg\+xml;base64,/ : /^data:image\/(?:jpeg|png|gif|webp);base64,/)
+              .test(data.imageUrl)) throw new Error("Missing image");
+
+          // Decode off-screen so an interrupted update cannot replace the last good photo.
+          const image = new Image();
+          image.id = "photo-image";
+          image.className = "photo-image";
+          image.src = data.imageUrl;
+          await image.decode();
+          await document.fonts.ready;
+          if (signal.aborted) return;
+          const level = normalizeBrightnessBoost(view.brightnessBoost);
+          meta.content = JSON.stringify(brightnessBoostEpdMeta(level) || defaultEpdOptimizeMeta());
+          image.style.filter = brightnessBoostCssFilter(level);
+          screen.classList.toggle("is-contain", view.fit === "contain");
+          const showName = [true, 1, "true", "1"].includes(view.showFilename);
+          image.alt = showName ? data.name : copy.title;
+          details.hidden = !showName;
+          details.setAttribute("aria-label", copy.photoDetailsLabel);
+          el("photo-filename").textContent = showName ? data.name : "";
+          el("photo-position").textContent = copy.photoPosition.replace("{index}", data.index).replace("{count}", data.total);
+          badge.textContent = copy.sample;
+          badge.hidden = !sample;
+          el("photo-image").replaceWith(image);
+          status.hidden = true;
+          displayedSource = identity;
+          await document.fonts.ready;
+          if (!signal.aborted) markReady();
+        } catch (error) {
+          if (signal.aborted) return;
+          const kind = error?.errorKind || "transient";
+          if (displayedSource && (kind === "transient" || kind === "image")) {
+            markReady();
+            return;
+          }
+          clearPhoto();
+          const title = kind === "auth" ? copy.authOverlayTitle : kind === "empty" ? copy.emptyFolderTitle : copy.errorTitle;
+          const message = kind === "auth" ? copy.authOverlayMessage
+            : ["empty", "unsupported"].includes(kind) ? copy.emptyFolderMessage : copy.imageFailed;
+          showStatus(title || "Google Drive Slideshow", message || "Unable to load photo.");
+          markError(new Error(title || "Google Drive Slideshow"));
+        }
+      }
+
+      const payload = await waitForPayload({ timeoutMs: 500, source: window.parent, onUpdate: renderPayload });
+      await renderPayload(payload);
+    </script>
+  </body>
+</html>
