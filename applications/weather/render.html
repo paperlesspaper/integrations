@@ -735,7 +735,8 @@
           );
         }
 
-        async function loadMessages(payload) {
+        let renderRequest = 0;
+        async function loadMessages(payload, request) {
           // Legacy weather papers have no plugin manifest and may supply the
           // language in their URL. Keep both legacy and OpenIntegration inputs.
           const result = await loadLanguageJson(payload, {
@@ -743,6 +744,7 @@
             requested: payload?.meta?.language || getQuerySettings().language,
             defaultLanguage: "en",
           });
+          if (request !== renderRequest) return;
           messages = { ...defaultMessages, ...result.messages };
           currentLanguage = result.language || "en";
           document.documentElement.lang = currentLanguage;
@@ -1190,7 +1192,7 @@
 
         function locationMarkup(currentWeather, settings) {
           const dateMarkup = settings.showDate
-            ? `<p class="location-date">${escapeHtml(formatLocationDate(currentWeather.dt, currentWeather.timezone))}</p>`
+            ? `<p class="location-date">${escapeHtml(formatLocationDate(settings.displayTime / 1000, currentWeather.timezone))}</p>`
             : "";
 
           return `
@@ -1356,7 +1358,7 @@
           const { currentWeather, forecast } = weatherData;
           const weather = currentWeather.weather?.[0] || {};
           const offset = forecast.city?.timezone ?? currentWeather.timezone ?? 0;
-          const today = forecastDate(Date.now() / 1000, offset);
+          const today = forecastDate(settings.displayTime / 1000, offset);
           const hourlyEntries = (forecast.list || []).slice(0, 4);
           const outlookEntries = summarizeForecast(forecast, offset)
             .filter(day => day.date > dayKey(today)).slice(0, 3);
@@ -1459,6 +1461,7 @@
         }
 
         async function renderPayload(payload) {
+        const request = ++renderRequest;
         try {
           markLoading();
           const root = document.getElementById("weather-root");
@@ -1479,7 +1482,8 @@
             showWindSpeed: true,
             showHumidity: true,
           };
-          await loadMessages(payload);
+          await loadMessages(payload, request);
+          if (request !== renderRequest) return;
           const querySettings = getQuerySettings();
           const settings = mergeSettings(
             defaults,
@@ -1559,6 +1563,11 @@
           }
 
           const weatherData = await response.json();
+          if (request !== renderRequest) return;
+          // Use the display day for the heading, but keep the observation timestamp intact.
+          const now = Date.now();
+          const scheduled = Date.parse(payload?.meta?.displayAt);
+          settings.displayTime = scheduled > now && scheduled <= now + 30 * 60_000 ? scheduled : now;
           const offset = weatherData.currentWeather?.timezone ?? weatherData.forecast?.city?.timezone ?? 0;
           const updatedAt = formatDateTime(weatherData.currentWeather?.dt, offset);
           const renderedAt = formatDateTime(Date.now() / 1000, offset);
@@ -1581,7 +1590,9 @@
           root.innerHTML = `${updatedMarkup}${viewMarkup}`;
 
           await document.fonts?.ready;
+          if (request !== renderRequest) return;
           await waitForImages(root);
+          if (request !== renderRequest) return;
           document.querySelectorAll(".current-stack").forEach((element) => {
             fitCurrentStack(element, { baseSize: scaled(16, screenScale) });
           });
@@ -1591,6 +1602,7 @@
             kind,
           });
         } catch (error) {
+          if (request !== renderRequest) return;
           markError(error);
           const root = document.getElementById("weather-root");
           root.innerHTML = `

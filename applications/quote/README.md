@@ -43,7 +43,7 @@ Offline-friendly OpenIntegration screen for a daily quote. It uses local data on
 
 ## Settings
 
-- `index`: optional numeric quote index
+- Leave `index` blank for a daily quote that changes at midnight UTC. Setting a number, including `0`, pins the quote until the field is cleared.
 
 ## Language Support
 

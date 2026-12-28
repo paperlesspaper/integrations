@@ -33,7 +33,8 @@
     "properties": {
       "index": {
         "type": "number",
-        "title": "Quote index"
+        "title": "Fixed quote index (optional)",
+        "description": "Leave blank for a new quote each day at midnight UTC. Any number, including 0, keeps the same quote."
       }
     }
   },
