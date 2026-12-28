@@ -67,6 +67,10 @@ const language = document.querySelector("#language");
 const secretWarning = document.querySelector("#secret-warning");
 
 const secretPattern = /(api[_-]?key|token|secret|password|authorization)/i;
+function isSecretField(name, property) {
+  return property?.format === "password" || secretPattern.test(name);
+}
+
 const defaultPluginSettings = clone(config.nativeSettings || {});
 const defaultSettingsValue = JSON.stringify(defaultPluginSettings, null, 2);
 const languages = Array.isArray(config.language)
@@ -547,7 +551,7 @@ function createField(name, property, required) {
       input = document.createElement("input");
       input.type = property.type === "number" || property.type === "integer"
         ? "number"
-        : secretPattern.test(name)
+        : isSecretField(name, property)
           ? "password"
           : "text";
 
@@ -596,7 +600,7 @@ function renderFormFields() {
   }
 
   const required = Array.isArray(schema.required) ? schema.required : [];
-  secretWarning.hidden = !Object.keys(schema.properties).some((name) => secretPattern.test(name));
+  secretWarning.hidden = !Object.entries(schema.properties).some(([name, property]) => isSecretField(name, property));
 
   for (const [name, property] of Object.entries(schema.properties)) {
     if (!shouldShowField(name, property)) {
