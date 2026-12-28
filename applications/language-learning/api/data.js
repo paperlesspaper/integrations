@@ -266,7 +266,10 @@ function normalizeTranslationLanguage(value) {
 function normalizeDayKey(value) {
   const raw = String(value || "").trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
-    return raw;
+    const date = new Date(raw);
+    if (Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === raw) {
+      return raw;
+    }
   }
   return new Date().toISOString().slice(0, 10);
 }
@@ -281,11 +284,11 @@ function hashString(value) {
 }
 
 function pickEntry(entries, dayKey, languageName, seed) {
-  const hash = hashString(`${dayKey}|${languageName}|${seed || ""}`);
-  return {
-    entry: entries[hash % entries.length],
-    index: hash % entries.length,
-  };
+  // Hash only the starting position. Hashing each date can repeat yesterday's word.
+  const offset = hashString(`${languageName}|${seed}`);
+  const utcDay = Date.parse(dayKey) / 86_400_000;
+  const index = ((utcDay + offset) % entries.length + entries.length) % entries.length;
+  return { entry: entries[index], index };
 }
 
 function practicePrompt(word, translationLanguage) {

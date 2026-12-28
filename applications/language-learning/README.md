@@ -28,7 +28,7 @@ Each word includes:
 - memory hook
 - CEFR-style difficulty label
 
-The word is selected deterministically from the current UTC date, selected language, and optional seed.
+The selected language and optional seed determine the starting position. The word changes at midnight UTC and each word in the list appears once before the cycle repeats.
 
 ## Language Support
 
