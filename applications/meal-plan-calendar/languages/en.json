@@ -1,0 +1,19 @@
+{
+  "locale": "en-GB",
+  "title": "Meal plan",
+  "sampleSource": "Sample data",
+  "notPlanned": "not planned yet",
+  "nothingPlanned": "Nothing planned",
+  "moreDays": "+{count} more days",
+  "moreDaysOne": "+1 more day",
+  "moreDishes": "+{count} more entries",
+  "moreDishesOne": "+1 more entry",
+  "errorTitle": "Meal plan unavailable",
+  "errorHint": "Check the public calendar link in the settings.",
+  "slots": {
+    "breakfast": "Breakfast",
+    "lunch": "Lunch",
+    "dinner": "Dinner",
+    "other": "Meal"
+  }
+}

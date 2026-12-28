@@ -1,0 +1,19 @@
+{
+  "locale": "de-DE",
+  "title": "Essensplan",
+  "sampleSource": "Beispieldaten",
+  "notPlanned": "noch nicht geplant",
+  "nothingPlanned": "Nichts geplant",
+  "moreDays": "+{count} weitere Tage",
+  "moreDaysOne": "+1 weiterer Tag",
+  "moreDishes": "+{count} weitere Einträge",
+  "moreDishesOne": "+1 weiterer Eintrag",
+  "errorTitle": "Essensplan nicht verfügbar",
+  "errorHint": "Prüfe den öffentlichen Kalenderlink in den Einstellungen.",
+  "slots": {
+    "breakfast": "Frühstück",
+    "lunch": "Mittag",
+    "dinner": "Abend",
+    "other": "Gericht"
+  }
+}

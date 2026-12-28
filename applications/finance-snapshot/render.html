@@ -90,7 +90,7 @@
 
       .leader-change {
         background: var(--trend-color, var(--pp-card));
-        color: var(--pp-bg, #fff);
+        color: var(--pp-black);
         font-size: clamp(0.95rem, 2.6vh, 1.35rem);
         font-weight: 900;
         padding: 3px 8px;
@@ -273,18 +273,22 @@
         --trend-color: var(--market-neutral);
       }
 
+      .trend-flat .leader-change {
+        color: var(--pp-bg);
+      }
+
       .trend-flat .trend-mark {
         opacity: 0.55;
       }
 
       .quote-change-cell .quote-number {
-        color: var(--trend-color);
+        color: var(--pp-fg);
       }
 
       .quote-title {
         font-size: clamp(0.92rem, 2.55vh, 1.38rem);
         font-weight: 900;
-        line-height: 1;
+        line-height: 1.25;
         margin: 0;
         min-width: 0;
         overflow: hidden;
@@ -301,7 +305,7 @@
       .quote-number {
         font-size: clamp(0.95rem, 2.8vh, 1.48rem);
         font-weight: 900;
-        line-height: 1;
+        line-height: 1.25;
         margin: 0;
       }
 
@@ -479,6 +483,20 @@
       }
 
       @media (max-width: 700px) {
+        .quote-head,
+        .quote-row {
+          grid-template-columns: minmax(104px, 1fr) minmax(92px, .75fr) minmax(78px, .7fr) minmax(84px, .6fr);
+        }
+
+        .quote-cell:last-child .quote-number {
+          font-size: clamp(.8rem, 3.35vw, 1.15rem);
+          overflow-wrap: anywhere;
+        }
+
+        .quote-title {
+          font-size: clamp(.85rem, 3.1vw, 1.1rem);
+        }
+
         .summary {
           grid-template-columns: minmax(0, 1fr);
         }
@@ -574,6 +592,7 @@
           errorTitle: "Finance snapshot could not load",
           title: "Finance Snapshot",
           subtitle: "Market watch",
+          sample: "Sample data",
           leader: "Lead mover",
           items: "Items",
           source: "Yahoo Finance",
@@ -670,6 +689,7 @@
         }
 
         function formatNumber(value, options = {}) {
+          if (value == null) return "--";
           const number = Number(value);
           if (!Number.isFinite(number)) {
             return "--";
@@ -699,6 +719,7 @@
         }
 
         function formatChange(value) {
+          if (value == null) return "--";
           const number = Number(value);
           if (!Number.isFinite(number)) {
             return "--";
@@ -924,10 +945,13 @@
 
             const quotes = Array.isArray(data.quotes) ? data.quotes : [];
             const leader = data.leader || quotes[0] || null;
+            if (data.sample) {
+              document.querySelector('[data-i18n="subtitle"]').textContent = t("sample");
+              document.getElementById("delay-note").textContent = "";
+            }
             document.getElementById("preset").textContent =
               `${String(data.settings?.preset || "balanced").toUpperCase()} · ${String(data.settings?.chartRange || "1mo").toUpperCase()}`;
-            document.getElementById("source-footer").textContent = data.settings
-              ?.showSource
+            document.getElementById("source-footer").textContent = !data.sample && data.settings?.showSource
               ? `${t("source")}: ${data.source}`
               : "";
 
@@ -963,6 +987,7 @@
             document.getElementById("updated").textContent =
               `${t("updated")} ${formatDateTime(data.updatedAt)}`;
 
+            await document.fonts?.ready;
             fitAllText(".pp-fit-leader", { min: 18, max: 42, step: 2 });
             fitToScreen();
             markReady({ count: quotes.length, preset: data.settings?.preset });

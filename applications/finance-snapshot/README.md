@@ -4,6 +4,8 @@ Shows a compact market snapshot for commodities, crypto, currencies, energy, ind
 
 The app uses Yahoo Finance chart quote endpoints and does not require an API key. Market data may be delayed depending on the instrument and exchange.
 
+If all selected quotes are unavailable, the header identifies the example prices as sample data. When only some requests succeed, the table shows just the available quotes. Missing daily prices are excluded from the chart and its high and low values.
+
 ## Links
 
 - [Demo](https://integrations.paperlesspaper.de/finance-snapshot/run)
@@ -19,7 +21,7 @@ The app uses Yahoo Finance chart quote endpoints and does not require an API key
 ## Settings
 
 - `preset`: choose a ready-made group such as `balanced`, `metals`, `crypto`, `currencies`, `energy`, `indices`, `tech`, or `europe`.
-- `symbols`: select specific curated values from the settings list.
+- `symbols` lets you pick individual assets, including Nano (`XNO-USD`). Use the `custom` preset to show just your selection. Existing presets keep their previous symbols.
 - `customSymbols`: comma-separated Yahoo Finance symbols for values not in the curated list.
 - `currency`: display currency hint for formatting.
 - `locale`: BCP 47 locale used for number and date formatting.

@@ -142,7 +142,7 @@ export function createRunPage({ config, renderPath, settingsPath, slug }) {
               </label>
               <div class="status warning" id="secret-warning" hidden>
                 <strong>Public demo</strong>
-                Avoid entering real tokens or API keys.
+                This preview saves settings in your browser. Avoid entering private calendar links, tokens or real API keys.
               </div>
               <div class="settings-form" id="form-fields"></div>
             </div>
