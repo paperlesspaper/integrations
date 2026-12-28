@@ -6,8 +6,10 @@
   "nothingPlanned": "Nichts geplant",
   "moreDays": "+{count} weitere Tage",
   "moreDaysOne": "+1 weiterer Tag",
+  "moreDishes": "+{count} weitere Einträge",
+  "moreDishesOne": "+1 weiterer Eintrag",
   "errorTitle": "Essensplan nicht verfügbar",
-  "errorHint": "Prüfe den öffentlichen iCloud-Kalenderlink in den Einstellungen.",
+  "errorHint": "Prüfe den öffentlichen Kalenderlink in den Einstellungen.",
   "slots": {
     "breakfast": "Frühstück",
     "lunch": "Mittag",

@@ -20,12 +20,16 @@ The 7" layout (800x480 / 480x800) is unchanged.
    Sharing the calendar with family members at the same time keeps working as before.
 3. Paste the `webcal://` link into `calendarUrl`. It is upgraded to HTTPS and fetched only on the server.
 
-Without a link the integration shows clearly labelled sample data.
+Without a link the integration shows clearly labelled sample data. If a configured feed fails, the display
+shows a localized error. The integration keeps provider error messages and the calendar name private.
 
 The public link is a read-only capability URL: anyone with it can read the calendar. The settings form
 masks it, the render page sends it as a same-origin JSON `POST`, and it is never returned in the display
-payload. Any other public HTTPS/Webcal iCalendar feed works as well; private or non-routable addresses
-are rejected by the shared calendar transport.
+payload. Other public HTTPS and Webcal iCalendar feeds also work. The shared calendar transport rejects
+private or non-routable addresses by default. Keep the server's private network override disabled on public hosts.
+
+Use the sample when trying the public preview. The preview stores settings in the browser, and the raw
+JSON editor shows their full values even when the form masks them. Use Reset to clear a saved preview.
 
 ## How entries become meals
 
@@ -39,7 +43,8 @@ are rejected by the shared calendar transport.
 
 Prefixes may also be written as `[Mittag] …` or `(Abend) …` and are removed from the displayed title.
 Multi-day all-day entries (e.g. leftovers for two days) repeat on each day. Identical dishes in the
-same slot are shown once.
+same slot are shown once. The adapter sends at most 16 distinct dishes per day and shortens titles
+longer than 120 characters. The footer counts omitted entries and days if the plan exceeds the available space.
 
 ## Settings
 

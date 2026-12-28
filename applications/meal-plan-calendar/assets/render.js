@@ -29,7 +29,6 @@ const defaults = {
   now: "",
 };
 const FIT_SCALES = [1, 0.94, 0.88, 0.82, 0.76, 0.7];
-const MAX_TITLE = 120;
 // Short display side from which the L layout applies (7" frames: 480, L frames: 1200).
 const LARGE_MIN_SIDE = 900;
 const ICON_STYLES = ["color", "mono"];
@@ -116,9 +115,7 @@ function renderMeal(meal, previousSlot, messages) {
   const classes = ["mp-meal"];
   if (meal.empty) classes.push("is-empty");
   if (meal.slot === previousSlot) classes.push("is-repeat");
-  // Bound pathological calendar titles; the layout fit handles everything shorter.
-  const raw = meal.empty ? messages.notPlanned : meal.title;
-  const title = raw.length > MAX_TITLE ? `${raw.slice(0, MAX_TITLE).replace(/\s+\S*$/, "")}…` : raw;
+  const title = meal.empty ? messages.notPlanned : meal.title;
   return `<li class="${classes.join(" ")}" data-slot="${escapeHtml(meal.slot)}">
     ${slotBadge(meal.slot, slotLabel)}
     <span class="mp-text"><span class="mp-title">${escapeHtml(title)}</span></span>
@@ -184,7 +181,7 @@ function renderPlan(data, settings, messages, visibleCount, grid = null) {
   const locale = messages.locale || "de-DE";
   const days = data.days.slice(0, visibleCount);
   const hidden = data.days.length - days.length;
-  const title = String(settings.title || "").trim() || messages.title;
+  const title = String(settings.title || "").trim().slice(0, 60) || messages.title;
   const head = settings.showHeader
     ? `<header class="mp-head">
         <h1>${escapeHtml(title)}</h1>
@@ -198,6 +195,8 @@ function renderPlan(data, settings, messages, visibleCount, grid = null) {
     })
     .join("");
   const meta = [];
+  const omitted = days.reduce((sum, day) => sum + (day.omitted || 0), 0);
+  if (omitted) meta.push(omitted === 1 ? messages.moreDishesOne : fill(messages.moreDishes, { count: omitted }));
   if (hidden > 0) meta.push(hidden === 1 ? messages.moreDaysOne : fill(messages.moreDays, { count: hidden }));
   if (data.sample && !settings.showHeader) meta.push(messages.sampleSource);
   const foot =
@@ -264,15 +263,29 @@ function fitPlan(data, settings, messages) {
       return;
     }
   }
-  // Keep a single day at the smallest scale; line clamping bounds the remaining text.
-  renderPlan(data, settings, messages, 1, gridOptions(1).at(-1));
+  // Even a single day may contain more dishes than fit. Show the omitted count.
   app.style.setProperty("--s", String(FIT_SCALES.at(-1)));
-  hyphenateTitles();
+  const first = data.days[0];
+  const dishes = first.meals.filter(meal => !meal.empty);
+  for (let keep = dishes.length; keep >= 0; keep--) {
+    const day = {
+      ...first,
+      meals: dishes.slice(0, keep),
+      omitted: (first.omitted || 0) + dishes.length - keep,
+    };
+    renderPlan({ ...data, days: [day, ...data.days.slice(1)] }, settings, messages, 1, gridOptions(1).at(-1));
+    hyphenateTitles();
+    if (!layoutOverflows()) return;
+  }
 }
 
 async function loadPlan(settings, language) {
   const response = await fetch(new URL("./api/data", window.location.href), {
     method: "POST",
+    mode: "same-origin",
+    redirect: "error",
+    referrerPolicy: "no-referrer",
+    cache: "no-store",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       calendarUrl: settings.calendarUrl,
@@ -286,18 +299,9 @@ async function loadPlan(settings, language) {
       language,
     }),
   });
-  const body = await response.text();
-  let data = {};
-  try {
-    data = JSON.parse(body);
-  } catch {
-    // Some hosts answer failures as plain text; keep only the first message line.
-    data = { error: body.split("\n")[0].replace(/^Error:\s*/, "").slice(0, 240) };
-  }
-  if (!response.ok || data?.error) {
-    throw new Error(data?.error || `Meal plan request failed with ${response.status}`);
-  }
-  if (!Array.isArray(data.days)) throw new Error("Meal plan response is invalid");
+  if (!response.ok) throw new Error("Meal plan request failed");
+  const data = await response.json();
+  if (!Array.isArray(data?.days) || !data.days.length) throw new Error("Meal plan response is invalid");
   return data;
 }
 
@@ -325,7 +329,8 @@ async function renderPayload(payload) {
   let messages = {};
   markLoading();
   try {
-    const language = await loadLanguageJson(payload);
+    const language = await loadLanguageJson(payload, { supported: ["de", "en"] });
+    if (current !== revision) return;
     messages = language.messages || {};
     document.documentElement.lang = language.language || "de";
     const settings = mergeSettings(defaults, getSettings(payload), getQuerySettings());
@@ -356,12 +361,12 @@ async function renderPayload(payload) {
     await document.fonts?.ready;
     if (current !== revision) return;
     markReady();
-  } catch (error) {
+  } catch {
     if (current !== revision) return;
     app.classList.add("mp-error");
     app.style.setProperty("--s", "1");
-    app.innerHTML = `<h1>${escapeHtml(messages.errorTitle || "Meal plan unavailable")}</h1>
-      <p>${escapeHtml(error instanceof Error ? error.message : String(error))}</p>
+    const error = new Error(messages.errorTitle || "Meal plan unavailable");
+    app.innerHTML = `<h1>${escapeHtml(error.message)}</h1>
       <p>${escapeHtml(messages.errorHint || "")}</p>`;
     markError(error);
   }

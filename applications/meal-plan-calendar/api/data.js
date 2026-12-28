@@ -10,6 +10,8 @@ import {
 } from "../../_shared/calendar-feed.js";
 
 const MAX_PLAN_DAYS = 14;
+const MAX_DISHES_PER_DAY = 16;
+const MAX_TITLE = 120;
 const SLOT_ORDER = ["breakfast", "lunch", "dinner", "other"];
 const SLOT_SETS = {
   dinner: ["dinner"],
@@ -73,7 +75,7 @@ export function slotForTime(hour, minute = 0) {
 }
 
 /** Maps canonical calendar events to meal entries keyed by civil date. */
-export function eventsToMeals(events, { timeZone, allDayMeal = "dinner", rangeEndExclusive }) {
+export function eventsToMeals(events, { timeZone, allDayMeal = "dinner", rangeStart, rangeEndExclusive }) {
   const meals = [];
   for (const event of Array.isArray(events) ? events : []) {
     const parsed = parseMealTitle(event?.title);
@@ -83,7 +85,9 @@ export function eventsToMeals(events, { timeZone, allDayMeal = "dinner", rangeEn
       const end = event.end?.date && event.end.date > start ? event.end.date : addDays(start, 1);
       const slot = parsed.slot || allDayMeal;
       // Multi-day entries such as "Chili (2 Tage)" repeat on every covered day.
-      for (let day = start, guard = 0; day < end && guard < 31; day = addDays(day, 1), guard += 1) {
+      const first = rangeStart && start < rangeStart ? rangeStart : start;
+      const limit = addDays(first, MAX_PLAN_DAYS);
+      for (let day = first; day < end && day < limit; day = addDays(day, 1)) {
         if (rangeEndExclusive && day >= rangeEndExclusive) break;
         meals.push({ date: day, slot, title: parsed.title, sort: -1 });
       }
@@ -110,9 +114,13 @@ export function planRange({ now, timeZone, days, startDay }) {
   return { today, start, endExclusive: addDays(start, days) };
 }
 
+function plannedSlotsFor(value) {
+  return Object.hasOwn(SLOT_SETS, value) ? SLOT_SETS[value] : SLOT_SETS["lunch-dinner"];
+}
+
 /** Groups meals into display days and adds placeholders for empty planned slots. */
 export function buildPlan(meals, { start, days, slots }) {
-  const plannedSlots = SLOT_SETS[slots] || SLOT_SETS["lunch-dinner"];
+  const plannedSlots = plannedSlotsFor(slots);
   const result = [];
   for (let index = 0; index < days; index += 1) {
     const date = addDays(start, index);
@@ -127,16 +135,21 @@ export function buildPlan(meals, { start, days, slots }) {
     const seen = new Set();
     const dayMeals = [];
     for (const entry of entries) {
-      const dedupeKey = `${entry.slot}:${normalizeMealTitle(entry.title)}`;
+      const dedupeKey = `${entry.slot}:${normalizeMealTitle(entry.title) || entry.title}`;
       if (seen.has(dedupeKey)) continue;
       seen.add(dedupeKey);
-      dayMeals.push({ slot: entry.slot, title: entry.title });
+      if (dayMeals.length >= MAX_DISHES_PER_DAY) continue;
+      const title = entry.title.length > MAX_TITLE
+        ? `${entry.title.slice(0, MAX_TITLE).replace(/\s+\S*$/, "")}…`
+        : entry.title;
+      dayMeals.push({ slot: entry.slot, title });
     }
     for (const slot of plannedSlots) {
-      if (!dayMeals.some((meal) => meal.slot === slot)) dayMeals.push({ slot, title: "", empty: true });
+      if (!entries.some((meal) => meal.slot === slot)) dayMeals.push({ slot, title: "", empty: true });
     }
     dayMeals.sort((a, b) => SLOT_ORDER.indexOf(a.slot) - SLOT_ORDER.indexOf(b.slot));
-    result.push({ date, meals: dayMeals });
+    const omitted = Math.max(0, seen.size - MAX_DISHES_PER_DAY);
+    result.push({ date, meals: dayMeals, ...(omitted && { omitted }) });
   }
   return result;
 }
@@ -186,38 +199,41 @@ export default async function handler({ query = {} }) {
   const language = String(stringSetting(query, "language", "de")).toLowerCase().startsWith("de") ? "de" : "en";
   const days = integerSetting(query, "days", 5, 1, MAX_PLAN_DAYS);
   const startDay = stringSetting(query, "startDay", "today") === "monday" ? "monday" : "today";
-  const slotsSetting = stringSetting(query, "slots", "lunch-dinner");
-  const slots = SLOT_SETS[slotsSetting] ? slotsSetting : "lunch-dinner";
+  const slots = stringSetting(query, "slots", "lunch-dinner");
   const allDaySetting = stringSetting(query, "allDayMeal", "dinner");
   const allDayMeal = ALL_DAY_SLOTS.has(allDaySetting) ? allDaySetting : "dinner";
   const range = planRange({ now: stringSetting(query, "now", ""), timeZone, days, startDay });
 
   let events;
-  let calendarName = "";
   if (sample) {
     events = sampleEvents(range.start, language);
   } else {
-    const ics = await fetchCalendarFeed({ feedUrl: calendarUrl });
-    const parsed = parseCalendarFeed(ics, {
-      from: range.start,
-      to: range.endExclusive,
-      timeZone,
-      maxEvents: 5000,
-    });
-    events = parsed.events;
-    calendarName = parsed.calendarName;
+    try {
+      const ics = await fetchCalendarFeed({ feedUrl: calendarUrl });
+      if (!/^BEGIN:VCALENDAR\b/i.test(ics.trimStart())) throw new Error("Missing calendar");
+      ({ events } = parseCalendarFeed(ics, {
+        from: range.start,
+        to: range.endExclusive,
+        timeZone,
+        maxEvents: 5000,
+      }));
+    } catch {
+      // Provider error bodies and parser messages can contain the share URL.
+      throw new Error("Could not load a public https:// or webcal:// calendar.");
+    }
   }
 
-  const meals = eventsToMeals(events, { timeZone, allDayMeal, rangeEndExclusive: range.endExclusive });
+  const meals = eventsToMeals(events, {
+    timeZone, allDayMeal, rangeStart: range.start, rangeEndExclusive: range.endExclusive,
+  });
   const plan = buildPlan(meals, { ...range, days, slots });
 
   return {
     sample,
-    source: sample ? "Sample data" : "iCloud calendar",
-    calendarName,
+    source: sample ? "Sample data" : "iCalendar",
     timeZone,
     today: range.today,
-    slots: SLOT_SETS[slots],
+    slots: plannedSlotsFor(slots),
     days: plan,
   };
 }

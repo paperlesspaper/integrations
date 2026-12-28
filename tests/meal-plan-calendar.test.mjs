@@ -165,3 +165,57 @@ test("private or non-HTTPS calendar links are rejected before fetching", async (
   await assert.rejects(handler({ query: { calendarUrl: "http://example.org/cal.ics" } }), /https/);
   await assert.rejects(handler({ query: { calendarUrl: "https://127.0.0.1/cal.ics" } }));
 });
+
+test("long all-day plans include the displayed range even after their first month", () => {
+  const { events } = parseCalendarFeed([
+    "BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT", "UID:seasonal-menu",
+    "DTSTART;VALUE=DATE:20260901", "DTEND;VALUE=DATE:20261130",
+    "SUMMARY:Mittag: Suppe", "END:VEVENT", "END:VCALENDAR",
+  ].join("\r\n"), { from: "2026-11-01", to: "2026-11-05", timeZone: "Europe/Berlin" });
+  const meals = eventsToMeals(events, {
+    timeZone: "Europe/Berlin", rangeStart: "2026-11-01", rangeEndExclusive: "2026-11-05",
+  });
+  assert.deepEqual(meals.map(meal => meal.date), ["2026-11-01", "2026-11-02", "2026-11-03", "2026-11-04"]);
+});
+
+test("invalid slot names always select the default, including inherited properties", async () => {
+  for (const slots of ["constructor", "toString", "__proto__", "unknown"]) {
+    assert.deepEqual((await handler({ query: { slots } })).slots, ["lunch", "dinner"]);
+  }
+});
+
+test("local day, slot and week boundaries follow the configured time zone", () => {
+  const timeZone = "Europe/Berlin";
+  const range = planRange({ now: "2026-03-29T22:30:00Z", timeZone, days: 7, startDay: "monday" });
+  assert.deepEqual(range, { today: "2026-03-30", start: "2026-03-30", endExclusive: "2026-04-06" });
+  const meals = eventsToMeals([
+    { title: "Suppe", start: { dateTime: "2026-03-30T09:00:00Z" } },
+    { title: "Obst", start: { dateTime: "2026-03-30T22:05:00Z" } },
+  ], { timeZone });
+  assert.deepEqual(meals.map(m => [m.date, m.slot]), [["2026-03-30", "lunch"], ["2026-03-31", "breakfast"]]);
+});
+
+test("dense days are bounded, count only distinct dishes and preserve emoji-only meals", () => {
+  const start = "2026-12-28";
+  const titles = ["🍎", "🍌", "🍎", ...Array.from({ length: 20 }, (_, i) => i + "a".repeat(200))];
+  const meals = titles.map((title, sort) => ({ title, slot: "dinner", date: start, sort }));
+  const [day] = buildPlan(meals, { start, days: 1, slots: "none" });
+  assert.equal(day.meals.length, 16);
+  assert.equal(day.omitted, 6);
+  assert.ok(day.meals.every(meal => meal.title.length <= 121));
+  assert.deepEqual(day.meals.slice(0, 2).map(meal => meal.title), ["🍎", "🍌"]);
+});
+
+test("calendar failures never return the private link or switch to sample data", async () => {
+  const token = "private-feed-fixture";
+  for (const calendarUrl of [
+    "http://example.test/" + token, "webcal://localhost/" + token,
+    "https://user:" + token + "@example.test/feed", "https://[::1]/" + token,
+  ]) {
+    await assert.rejects(handler({ query: { calendarUrl } }), error =>
+      !error.message.includes(token) && error.cause === undefined && /calendar/i.test(error.message));
+  }
+  const sample = await handler({ query: { calendarUrl: "https://example.test/" + token, sampleData: true } });
+  assert.equal(sample.sample, true);
+  assert.ok(!JSON.stringify(sample).includes(token));
+});
