@@ -128,21 +128,21 @@
         color: var(--pp-bg);
       }
 
-      .word-wrap {
+      .word-wrap,
+      .translation-wrap {
         min-width: 0;
         min-height: 0;
         display: grid;
+        grid-template-columns: minmax(0, 1fr);
         align-content: center;
       }
 
       .word {
         margin: 0;
         font-size: 6.3rem;
-        line-height: 0.88;
+        line-height: 1.1;
         font-weight: 950;
         letter-spacing: 0;
-        overflow-wrap: anywhere;
-        text-wrap: balance;
       }
 
       .pronunciation {
@@ -156,13 +156,10 @@
       }
 
       .translation {
-        min-height: 0;
         margin: 0;
-        align-self: center;
         font-size: 3rem;
-        line-height: 1.02;
+        line-height: 1.12;
         font-weight: 900;
-        overflow-wrap: anywhere;
         text-wrap: balance;
       }
 
@@ -224,8 +221,12 @@
         font-weight: 660;
       }
 
-      .is-hidden {
+      .lesson-shell [hidden] {
         display: none;
+      }
+
+      .lesson-footer.single .footer-panel {
+        border: 0;
       }
 
       @media (orientation: portrait), (max-width: 700px) {
@@ -408,7 +409,9 @@
 
           <section class="meaning-panel">
             <p class="label" data-i18n="translation">Meaning</p>
-            <p class="translation pp-fit" id="translation"></p>
+            <div class="translation-wrap">
+              <p class="translation pp-fit" id="translation"></p>
+            </div>
             <p class="note pp-fit" id="note"></p>
           </section>
         </section>
@@ -436,7 +439,7 @@
           mergeSettings,
           escapeHtml,
           fitAllText,
-          fitHyphenatedText,
+          fitText,
           fitToScreen,
           markLoading,
           markReady,
@@ -608,19 +611,24 @@
               `<span class="label">${escapeHtml(t("memory"))}</span> ${escapeHtml(data.note)}`;
             renderFooter(settings, data);
 
-            fitHyphenatedText(word, {
-              min: 30,
+            // A previous preview may have shrunk the text for a longer lesson.
+            for (const element of document.querySelectorAll(".pp-fit")) {
+              element.style.removeProperty("font-size");
+            }
+            await document.fonts.ready;
+            fitText(word, {
+              min: 22,
               max: 126,
               step: 2,
-              tolerance: 8,
-              lineBreak: "balance",
-              fitParent: document.querySelector(".word-wrap"),
+              tolerance: 0,
+              nowrap: true,
+              fitParent: true,
             });
-            fitHyphenatedText(document.getElementById("translation"), {
+            fitText(document.getElementById("translation"), {
               min: 18,
               step: 2,
-              tolerance: 8,
-              lineBreak: "balance",
+              tolerance: 0,
+              fitParent: true,
             });
             fitAllText(
               ".note.pp-fit, .example-text.pp-fit, .practice-text.pp-fit",
