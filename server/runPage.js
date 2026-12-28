@@ -142,7 +142,9 @@ export function createRunPage({ config, renderPath, settingsPath, slug }) {
               </label>
               <div class="status warning" id="secret-warning" hidden>
                 <strong>Public demo</strong>
-                This preview saves settings in your browser. Avoid entering private calendar links, tokens or real API keys.
+                ${config.cachePreviewSettings === false
+                  ? 'Use test data only. Settings are visible in the JSON editor and are discarded on reload.'
+                  : 'This preview saves settings in your browser. Avoid entering private calendar links, tokens or real API keys.'}
               </div>
               <div class="settings-form" id="form-fields"></div>
             </div>
