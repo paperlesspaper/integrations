@@ -48,5 +48,10 @@
   "linkShareFolder": "Share with service account",
   "secretHint": "Use a dedicated service account for these photos. The key is saved in settings. Only use test data in previews.",
   "slotHint": "Match this interval to the display refresh schedule.",
-  "foldersFailed": "Could not load folders. Check the JSON key, Drive API and sharing permissions."
+  "foldersFailed": "Could not load folders. Check the JSON key, Drive API and sharing permissions.",
+  "orderDaily": "Daily by file name",
+  "labelSequenceStart": "Start date",
+  "labelTimeZone": "Time zone",
+  "sequenceHint": "The first photo appears on this date. Leave blank to restart every January 1. The first refresh after local midnight picks the next photo.",
+  "invalidSequence": "Check the start date and time zone for the daily sequence."
 }

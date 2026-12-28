@@ -48,5 +48,10 @@
   "linkShareFolder": "Partager le dossier",
   "secretHint": "Utilisez un compte de service dédié à ces photos. La clé est enregistrée dans les paramètres. Utilisez uniquement des données de test dans l’aperçu.",
   "slotHint": "Adaptez cet intervalle à la fréquence de mise à jour de l’écran.",
-  "foldersFailed": "Impossible de charger les dossiers. Vérifiez la clé JSON, l’API Drive et les autorisations de partage."
+  "foldersFailed": "Impossible de charger les dossiers. Vérifiez la clé JSON, l’API Drive et les autorisations de partage.",
+  "orderDaily": "Chaque jour par nom de fichier",
+  "labelSequenceStart": "Date de début",
+  "labelTimeZone": "Fuseau horaire",
+  "sequenceHint": "La première photo apparaît à cette date. Sans date, la séquence recommence chaque 1er janvier. La première actualisation après minuit affiche la photo suivante.",
+  "invalidSequence": "Vérifiez la date de début et le fuseau horaire de la séquence."
 }

@@ -155,8 +155,24 @@ function collectPhotoGuids(value) {
   return results;
 }
 
-function pickPhoto(photos, query) {
+async function pickPhoto(photos, query) {
   const selection = typeof query.selection === 'string' ? query.selection : 'random';
+
+  if (selection === 'daily') {
+    const { dailyIndex } = await import('../../_shared/photo-sequence.js');
+    // SharedStreams and CloudKit supply different orders. Use oldest first
+    // and break ties with the stable identifier, including undated photos.
+    const ordered = photos.map(photo => {
+      const time = Date.parse(photo.createdAt);
+      return { photo, time: Number.isFinite(time) ? time : Infinity };
+    }).sort((a, b) => a.time === b.time
+      ? a.photo.guid.localeCompare(b.photo.guid, 'en')
+      : a.time - b.time);
+    const index = dailyIndex({
+      sequenceStart: query.sequenceStart, timeZone: query.timeZone, count: ordered.length,
+    });
+    return { photo: ordered[index].photo, index: index + 1 };
+  }
 
   if (selection === 'number') {
     const requested = Math.floor(Number(query.photoNumber || 1));
@@ -375,7 +391,7 @@ async function fetchAlbum(token) {
   return { photos, webstreamData, originCandidates, resolvedOrigin };
 }
 
-async function resolveImageUrl({ token, photo, webstreamData, originCandidates, resolvedOrigin }) {
+async function resolveImageUrl({ token, photo, webstreamData, originCandidates, resolvedOrigin, daily }) {
   const assetOrigins = resolvedOrigin
     ? Array.from(new Set([resolvedOrigin, ...originCandidates]))
     : originCandidates;
@@ -397,6 +413,8 @@ async function resolveImageUrl({ token, photo, webstreamData, originCandidates, 
   }
 
   const imageUrlFromAssets = buildBestAssetUrl(assetData, photo.preferredChecksum);
+  // An unrelated fallback from the feed could show yesterday's image for today's position.
+  if (daily && !imageUrlFromAssets) throw new Error('ALBUM_REQUEST_FAILED');
   const candidateUrls = collectHttpUrls(webstreamData).filter((url) => !url.includes('/sharedalbum/'));
   const imageUrl =
     imageUrlFromAssets ||
@@ -416,8 +434,8 @@ export default async function handler({ query }) {
   const { token, cloudKit } = parseAlbum(input);
   const album = cloudKit ? await fetchCloudKitAlbum(token) : await fetchAlbum(token);
   if (!album.photos.length) throw new Error('ALBUM_EMPTY');
-  const { photo, index } = pickPhoto(album.photos, query);
-  const asset = cloudKit ? photo : await resolveImageUrl({ token, photo, ...album });
+  const { photo, index } = await pickPhoto(album.photos, query);
+  const asset = cloudKit ? photo : await resolveImageUrl({ token, photo, ...album, daily: query.selection === 'daily' });
 
   return {
     imageUrl: asset.imageUrl,
@@ -426,7 +444,7 @@ export default async function handler({ query }) {
     createdAt: photo.createdAt,
     index,
     total: album.photos.length,
-    ...(cloudKit ? {} : { token }),
+    ...(cloudKit || query.selection === 'daily' ? {} : { token }),
     origin: asset.resolvedOrigin || album.resolvedOrigin,
   };
 }

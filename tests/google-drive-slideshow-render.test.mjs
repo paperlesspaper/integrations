@@ -153,6 +153,20 @@ test("Drive settings stay quiet when standalone, and clear the private folder on
     } }, target);
   }, origin);
   await form.waitForFunction(() => document.querySelector("#tab-private").innerText === "Privater Ordner");
+  await form.select("#order", "daily");
+  assert.ok(await form.$eval("#label-slot", el => el.hidden));
+  assert.equal(await form.$eval("#time-zone", el => el.value), "Europe/Berlin");
+  await form.select("#time-zone", "America/New_York");
+  await form.$eval("#sequence-start", el => {
+    el.value = "2027-03-27";
+    el.dispatchEvent(new Event("change"));
+  });
+  await page.waitForFunction(() => window.updates.some(({ payload }) =>
+    payload?.sequenceStart === "2027-03-27" && payload.timeZone === "America/New_York" &&
+    payload.order === "daily" && payload.slotMinutes === 60));
+  await form.select("#order", "name");
+  assert.ok(await form.$eval("#label-sequence", el => el.hidden));
+  assert.ok(await form.$eval("#label-slot", el => !el.hidden));
   const key = JSON.stringify({ client_email: "test@example.iam.gserviceaccount.com", private_key: "test" });
   await form.$eval("#service-account-key", (input, value) => {
     input.value = value;

@@ -6,5 +6,6 @@
   "imageFailed": "Impossibile visualizzare la foto Nextcloud selezionata.",
   "photoDetailsLabel": "Dettagli foto",
   "photoPosition": "Foto {index} di {count}",
-  "sample": "Album di anteprima"
+  "sample": "Album di anteprima",
+  "invalidSequence": "Controlla la data di inizio e il fuso orario della sequenza."
 }

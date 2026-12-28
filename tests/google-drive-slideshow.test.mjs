@@ -403,6 +403,8 @@ const NATIVE_SETTINGS_KEYS = [
   "order",
   "fit",
   "slotMinutes",
+  "sequenceStart",
+  "timeZone",
   "showFilename",
   "brightnessBoost",
 ];

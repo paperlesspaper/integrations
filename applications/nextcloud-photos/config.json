@@ -1,9 +1,10 @@
 {
   "name": "Nextcloud Photos",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "status": "alpha",
   "description": "Shows a photo from a private Nextcloud Photos album.",
   "renderPage": "./render.html",
+  "cachePreviewSettings": false,
   "icon": "./assets/icon.png",
   "nativeSettings": {
     "color": "light",
@@ -13,6 +14,8 @@
     "appPassword": "",
     "albumName": "",
     "selection": "daily",
+    "sequenceStart": "",
+    "timeZone": "Europe/Berlin",
     "photoNumber": 1,
     "fit": "cover",
     "showAlbumName": true,
@@ -105,9 +108,25 @@
           "random",
           "newest",
           "oldest",
-          "number"
+          "number",
+          "sequence"
         ],
-        "default": "daily"
+        "default": "daily",
+        "description": "Sequence rotates by file name at local midnight. Daily keeps the original daily shuffle in UTC."
+      },
+      "sequenceStart": {
+        "type": "string",
+        "title": "Sequence start",
+        "description": "The first photo appears on this date (YYYY-MM-DD) in sequence mode. Leave blank to restart every January 1.",
+        "default": "",
+        "format": "date"
+      },
+      "timeZone": {
+        "type": "string",
+        "title": "Time zone",
+        "description": "Local midnight for sequence mode. Use an IANA zone such as Europe/Berlin.",
+        "default": "Europe/Berlin",
+        "format": "timezone"
       },
       "photoNumber": {
         "type": "integer",

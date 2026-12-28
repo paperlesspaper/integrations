@@ -13,5 +13,6 @@
   "imageFailed": "Impossibile caricare l'URL immagine risolto.",
   "imageAlt": "Immagine Apple Photos {index} di {total}",
   "photoCount": "Foto {index} / {total}",
-  "photoDetailsLabel": "Dettagli della foto"
+  "photoDetailsLabel": "Dettagli della foto",
+  "invalidSequence": "Controlla la data di inizio e il fuso orario della sequenza."
 }

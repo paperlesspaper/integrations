@@ -186,6 +186,7 @@
           if (!displayedSource) showStatus(copy.title, copy.loading);
           const data = await postDrive("data", {
             ...source, paperId, order: view.order, slotMinutes: view.slotMinutes,
+            sequenceStart: view.sequenceStart, timeZone: view.timeZone,
           }, signal);
           if (signal.aborted) return;
           const sample = data.source === "sample";
@@ -226,7 +227,7 @@
           }
           clearPhoto();
           const title = kind === "auth" ? copy.authOverlayTitle : kind === "empty" ? copy.emptyFolderTitle : copy.errorTitle;
-          const message = kind === "auth" ? copy.authOverlayMessage
+          const message = kind === "sequence" ? copy.invalidSequence : kind === "auth" ? copy.authOverlayMessage
             : ["empty", "unsupported"].includes(kind) ? copy.emptyFolderMessage : copy.imageFailed;
           showStatus(title || "Google Drive Slideshow", message || "Unable to load photo.");
           markError(new Error(title || "Google Drive Slideshow"));

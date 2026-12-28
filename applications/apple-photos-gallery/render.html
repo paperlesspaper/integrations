@@ -251,6 +251,7 @@
           try {
             message = JSON.parse(text).error || message;
           } catch {}
+          if (message.startsWith("Invalid sequence ")) return t("invalidSequence");
           return message.startsWith("ALBUM_") ? t(message) : message;
         }
 
@@ -314,11 +315,13 @@
               mergeSettings(defaults, getSettings(payload), getQuerySettings()),
             );
             applyColorTheme(settings.color, { defaultTheme: defaults.color });
-            const { albumUrl, token, selection, photoNumber } = settings;
+            const { albumUrl, token, selection, photoNumber, sequenceStart, timeZone } = settings;
             const response = await fetch("./api/data", {
               method: "POST",
               headers: { "content-type": "application/json" },
-              body: JSON.stringify({ albumUrl, token, selection, photoNumber }),
+              body: JSON.stringify({ albumUrl, token, selection, photoNumber, sequenceStart, timeZone }),
+              mode: "same-origin",
+              redirect: "error",
               cache: "no-store",
               referrerPolicy: "no-referrer",
             });

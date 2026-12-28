@@ -1,14 +1,17 @@
 {
   "name": "Apple Photos Gallery",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "status": "alpha",
-  "description": "Shows a random or numbered image from a public Apple Photos shared album.",
+  "description": "Shows a random, numbered or daily photo from a public Apple Photos shared album.",
   "renderPage": "./render.html",
+  "cachePreviewSettings": false,
   "icon": "./assets/icon.png",
   "nativeSettings": {
     "color": "dark",
     "albumUrl": "https://www.icloud.com/sharedalbum/de-de/#B1d5Uzl7VAmYnH",
     "selection": "random",
+    "sequenceStart": "",
+    "timeZone": "Europe/Berlin",
     "photoNumber": 1,
     "fit": "cover",
     "showMetadata": false,
@@ -71,9 +74,25 @@
         "title": "Photo selection",
         "enum": [
           "random",
-          "number"
+          "number",
+          "daily"
         ],
-        "default": "random"
+        "default": "random",
+        "description": "Daily shows one photo per local day, oldest first. Number selects a fixed position in the album."
+      },
+      "sequenceStart": {
+        "type": "string",
+        "title": "Sequence start",
+        "description": "The first photo appears on this date (YYYY-MM-DD) in daily mode. Leave blank to restart every January 1.",
+        "default": "",
+        "format": "date"
+      },
+      "timeZone": {
+        "type": "string",
+        "title": "Time zone",
+        "description": "Local midnight for daily mode. Use an IANA zone such as Europe/Berlin.",
+        "default": "Europe/Berlin",
+        "format": "timezone"
       },
       "photoNumber": {
         "type": "number",

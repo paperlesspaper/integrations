@@ -1,6 +1,6 @@
 {
   "name": "Simple Text",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "status": "stable",
   "description": "Displays configurable plain text or markdown.",
   "renderPage": "./render.html",
@@ -13,6 +13,7 @@
     "format": "markdown",
     "fontFamily": "system",
     "fontSize": "large",
+    "textColor": "theme",
     "fontStyle": "normal",
     "fontWeight": "700",
     "textAlign": "center",
@@ -112,7 +113,7 @@
       "fontSize": {
         "type": "string",
         "title": "Font size",
-        "description": "Choose the base content size.",
+        "description": "Choose a size limit or use auto to fill the available space with a short message.",
         "enum": [
           "xx-small",
           "x-small",
@@ -120,9 +121,25 @@
           "medium",
           "large",
           "x-large",
-          "xx-large"
+          "xx-large",
+          "auto"
         ],
         "default": "large"
+      },
+      "textColor": {
+        "type": "string",
+        "title": "Text color",
+        "description": "Use the theme, its accent, or a display color. Low-contrast choices fall back to black or white.",
+        "enum": [
+          "theme",
+          "accent",
+          "black",
+          "white",
+          "red",
+          "blue",
+          "green"
+        ],
+        "default": "theme"
       },
       "fontStyle": {
         "type": "string",

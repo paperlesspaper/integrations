@@ -187,3 +187,33 @@ test('photoNumber is validated against usable photos only', async (t) => {
   mockApple(t, resolved, { records: [asset('photo'), master('photo')] });
   await assert.rejects(load(link, { selection: 'number', photoNumber: 2 }), /between 1 and 1/);
 });
+
+test('daily mode rotates oldest first across local midnight and leaves CloudKit numbering intact', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2027-03-27T22:50Z') });
+  const page = { records: [asset('recent', { assetDate: 3000 }), master('recent'),
+    asset('old', { assetDate: 1000 }), master('old')] };
+  mockApple(t, resolved, page, resolved, page, resolved, page);
+  const settings = { selection: 'daily', timeZone: 'Europe/Berlin', sequenceStart: '2027-03-27' };
+  const first = await load(link, settings);
+  assert.equal(first.guid, 'old');
+  assert.equal(first.index, 1);
+  assert.equal((await load(link, { selection: 'number', photoNumber: 1 })).guid, 'recent');
+  t.mock.timers.setTime(Date.parse('2027-03-27T23:10Z'));
+  const second = await load(link, settings);
+  assert.equal(second.guid, 'recent');
+  assert.equal(second.index, 2);
+});
+
+test('daily SharedStreams uses stable GUID ties, skips unrelated fallback URLs and handles missing dates', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2027-03-27T14:00Z') });
+  const feed = { photos: [{ photoGuid: 'unknown' }, { photoGuid: 'b', dateCreated: '2026-03-28' },
+    { photoGuid: 'a', dateCreated: '2026-03-28' }], url: 'https://example.test/unrelated.jpg' };
+  const assets = { locations: {}, items: { x: { url_location: 'cvws.icloud-content.com', url_path: '/a' } } };
+  const calls = mockApple(t, feed, assets, feed, {});
+  const settings = { selection: 'daily', sequenceStart: '2027-03-27' };
+  const first = await load('ExampleAlbum', settings);
+  assert.equal(first.guid, 'a');
+  assert.ok(!('token' in first));
+  assert.deepEqual(calls[1].body.photoGuids, ['a']);
+  await assert.rejects(load('ExampleAlbum', settings), /ALBUM_REQUEST_FAILED/);
+});

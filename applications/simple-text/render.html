@@ -83,6 +83,15 @@
         overflow-wrap: anywhere;
       }
 
+      .simple-text-content.fill-space {
+        flex: none;
+        /* Reserve room for ascenders and descenders outside a tight line box. */
+        padding-block: 0.12em;
+        overflow-wrap: normal;
+        hyphens: none;
+        text-wrap: balance;
+      }
+
       .simple-text-content > :first-child {
         margin-top: 0;
       }
@@ -209,6 +218,10 @@
         </article>
       </section>
     </main>
+    <section id="render-error" class="pp-screen" role="alert" style="display: none">
+      <h1 class="pp-title"></h1>
+      <p></p>
+    </section>
     <script>
       (async function render() {
         const {
@@ -235,6 +248,7 @@
           format: "markdown",
           fontFamily: "system",
           fontSize: "large",
+          textColor: "theme",
           fontStyle: "normal",
           fontWeight: "700",
           textAlign: "center",
@@ -266,6 +280,48 @@
           "x-large": { min: 10, max: 210 },
           "xx-large": { min: 10, max: 260 },
         };
+        const epd = document.querySelector('meta[name="paperless:epd-optimize"]');
+        const defaultEpd = epd.content;
+        // Automatic tone mapping can desaturate a single colored line on black.
+        const colorEpd = JSON.stringify({
+          intent: "faithful",
+          palette: "spectra6OriginalPalette",
+          canvasDitherOptions: {
+            ditheringType: "quantizationOnly",
+            toneMapping: { mode: "off", saturation: 0 },
+          },
+        });
+        const inks = new Set(["accent", "black", "white", "red", "blue", "green"]);
+
+        function textInk(choice) {
+          if (!inks.has(choice)) return "var(--pp-fg)";
+          const theme = getComputedStyle(document.body);
+          const token = name => theme.getPropertyValue("--pp-" + name).trim().toLowerCase();
+          const dark = token("bg") === token("black");
+          const ink = token(choice);
+          if (dark && [token("black"), token("blue")].includes(ink)) return "var(--pp-white)";
+          if (!dark && [token("white"), token("green"), token("yellow")].includes(ink)) return "var(--pp-black)";
+          return "var(--pp-" + choice + ")";
+        }
+
+        // A short line can be much smaller than its panel. Measure against
+        // the available panel height, without breaking words to gain size.
+        function fillSpace(content, height) {
+          let low = 10;
+          let high = height;
+          while (low < high) {
+            const size = Math.ceil((low + high) / 2);
+            content.style.fontSize = size + "px";
+            if (content.scrollWidth <= content.clientWidth && content.scrollHeight <= height) {
+              low = size;
+            } else {
+              high = size - 1;
+            }
+          }
+          content.style.fontSize = low + "px";
+          if (content.scrollWidth > content.clientWidth) content.style.overflowWrap = "anywhere";
+        }
+
         const alignments = new Set(["left", "center", "right", "justify"]);
         const verticalAlignments = new Set(["top", "center", "bottom"]);
         const fontStyles = new Set(["normal", "italic"]);
@@ -455,8 +511,11 @@
         }
 
         let messages = {};
+        let latestRender = 0;
+        const errorScreen = document.getElementById("render-error");
 
         async function renderPayload(payload) {
+          const request = ++latestRender;
           try {
             markLoading();
             const settings = mergeSettings(
@@ -467,6 +526,7 @@
             const languageResult = await loadLanguageJson(payload).catch(
               () => ({ language: "en", messages: {} }),
             );
+            if (request !== latestRender) return;
             messages = languageResult.messages || {};
             document.documentElement.lang = languageResult.language || "en";
 
@@ -486,9 +546,10 @@
               verticalAlignments,
               defaults.verticalAlign,
             );
-            const fontFamily =
-              fontFamilies[settings.fontFamily] || fontFamilies.system;
-            const fontSize = fontSizes[settings.fontSize] || fontSizes.large;
+            const fontFamily = Object.hasOwn(fontFamilies, settings.fontFamily)
+              ? fontFamilies[settings.fontFamily] : fontFamilies.system;
+            const size = Object.hasOwn(fontSizes, settings.fontSize) ? settings.fontSize : defaults.fontSize;
+            const fontSize = fontSizes[size];
             const fontWeight = normalizeChoice(
               settings.fontWeight,
               fontWeights,
@@ -519,6 +580,9 @@
             const rawContent = configuredContentUrl
               ? (await fetchContent(configuredContentUrl)).trim()
               : textareaContent;
+            if (request !== latestRender) return;
+            errorScreen.style.display = "none";
+            screen.style.display = "";
             const fallbackContent = message(
               "emptyContent",
               "Add text in settings.",
@@ -541,6 +605,15 @@
             panel.style.setProperty("--simple-text-align", textAlign);
             panel.style.setProperty("--simple-text-line", lineHeight);
 
+            const auto = settings.fontSize === "auto";
+            content.classList.toggle("fill-space", auto);
+            content.style.color = textInk(settings.textColor);
+            epd.content = inks.has(settings.textColor) ? colorEpd : defaultEpd;
+            // Remove styles applied by the previous sizing mode on an INIT update.
+            for (const prop of ["font-size", "overflow-wrap", "hyphens", "text-wrap"]) {
+              content.style.removeProperty(prop);
+            }
+
             const configuredTitle = String(settings.title || "").trim();
             const titleText =
               configuredTitle === "Notice"
@@ -558,34 +631,40 @@
             }
 
             await document.fonts?.ready;
+            if (request !== latestRender) return;
             const panelStyle = window.getComputedStyle(panel);
             const gap =
               Number.parseFloat(panelStyle.rowGap || panelStyle.gap) || 0;
             const reservedTitleHeight = title.hidden
               ? 0
               : Math.ceil(title.getBoundingClientRect().height + gap);
-            const contentMaxHeight = Math.max(
-              48,
-              panel.clientHeight - reservedTitleHeight,
-            );
-            content.style.maxHeight = `${contentMaxHeight}px`;
+            const height = panel.clientHeight - reservedTitleHeight;
             content.style.maxWidth = `${panel.clientWidth}px`;
 
-            const bounds = fitBounds[settings.fontSize] || fitBounds.large;
-            fitHyphenatedText(content, {
-              min: bounds.min,
-              max: bounds.max,
-              step: 1,
-              tolerance: 12,
-              lineBreak: "balance",
-              fitParent: content,
-            });
+            if (auto) {
+              const padding = parseFloat(panelStyle.paddingTop) + parseFloat(panelStyle.paddingBottom);
+              const available = Math.max(10, Math.floor(height - padding));
+              content.style.maxHeight = available + "px";
+              fillSpace(content, available);
+            } else {
+              content.style.maxHeight = Math.max(48, height) + "px";
+              fitHyphenatedText(content, {
+                ...fitBounds[size],
+                step: 1,
+                tolerance: 12,
+                lineBreak: "balance",
+                fitParent: content,
+              });
+            }
             fitToScreen(screen);
             markReady({ format });
           } catch (error) {
+            if (request !== latestRender) return;
+            document.getElementById("screen").style.display = "none";
+            errorScreen.style.display = "flex";
+            errorScreen.querySelector("h1").textContent = message("errorTitle", "Simple Text could not load");
+            errorScreen.querySelector("p").textContent = error.message;
             markError(error);
-            const title = messages.errorTitle || "Simple Text could not load";
-            document.body.innerHTML = `<main class="pp-screen"><h1 class="pp-title pp-error">${escapeHtml(title)}</h1><p>${escapeHtml(error.message)}</p></main>`;
           }
         }
 
