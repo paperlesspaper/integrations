@@ -61,7 +61,24 @@ test("impossible dates fall back to the current UTC day", async (t) => {
   }
 });
 
-test("the meaning fits between its heading and hint and disabled panels disappear on updates", {
+test("every lesson has a language and topic label in each UI language", async () => {
+  for (const locale of config.language) {
+    const messages = JSON.parse(await readFile(
+      new URL(`../applications/language-learning/languages/${locale}.json`, import.meta.url), "utf8",
+    ));
+    for (const targetLanguage of config.formSchema.properties.targetLanguage.enum) {
+      const { count, targetLanguageCode } = await lesson({ targetLanguage });
+      assert.ok(messages.languageNames[targetLanguageCode]?.trim(), `${locale}: ${targetLanguage}`);
+      for (let i = 0; i < count; i++) {
+        const date = new Date(Date.UTC(2026, 0, i + 1)).toISOString().slice(0, 10);
+        const { theme } = await lesson({ targetLanguage, date });
+        assert.ok(messages.themes[theme]?.trim(), `${locale}: ${theme}`);
+      }
+    }
+  }
+});
+
+test("lesson labels follow the UI language and the layout adapts on updates", {
   skip: !process.env.DAILY_BROWSER_TESTS, timeout: 30000,
 }, async (t) => {
   const { default: puppeteer } = await import("puppeteer-core");
@@ -74,11 +91,13 @@ test("the meaning fits between its heading and hint and disabled panels disappea
   const assets = new Map([
     ["/language-learning/render.html", ["text/html", "../applications/language-learning/render.html"]],
     ["/language-learning/languages/de.json", ["application/json", "../applications/language-learning/languages/de.json"]],
+    ["/language-learning/languages/en.json", ["application/json", "../applications/language-learning/languages/en.json"]],
     ["/assets/paperless.css", ["text/css", "../public/paperless.css"]],
     ["/assets/paperless.iife.js", ["text/javascript", "../public/paperless.iife.js"]],
   ]);
   const data = {
     ...await lesson({ date: "2026-03-21", translationLanguage: "de" }),
+    theme: "weather",
     translation: "Aufhellung; Wetterlichtung",
   };
   await page.setRequestInterception(true);
@@ -99,11 +118,14 @@ test("the meaning fits between its heading and hint and disabled panels disappea
   await page.goto(origin + "/language-learning/render.html", { waitUntil: "domcontentloaded" });
   for (const [width, height] of [[800, 480], [480, 800]]) {
     await page.setViewport({ width, height });
-    for (const [showExample, showPractice] of [[true, true], [false, true], [true, false], [false, false]]) {
-      await page.evaluate(pluginSettings => {
+    for (const [language, showExample, showPractice] of [
+      ["de-DE", true, true], ["en-GB", false, true],
+      ["de-DE", true, false], ["en-GB", false, false],
+    ]) {
+      await page.evaluate((language, pluginSettings) => {
         document.documentElement.dataset.paperlessRenderStatus = "pending";
-        window.postMessage({ type: "INIT", data: { meta: { language: "de", pluginSettings } } }, location.origin);
-      }, { showExample, showPractice });
+        window.postMessage({ type: "INIT", data: { meta: { language, pluginSettings } } }, location.origin);
+      }, language, { showExample, showPractice, translationLanguage: "de" });
       await page.waitForFunction(() => document.documentElement.dataset.paperlessRenderStatus === "ready",
         { timeout: 5000 });
       const state = await page.evaluate(async () => {
@@ -113,6 +135,8 @@ test("the meaning fits between its heading and hint and disabled panels disappea
         text.selectNodeContents(document.querySelector("#translation"));
         const meaning = text.getBoundingClientRect();
         return {
+          title: document.querySelector("#language-name").textContent,
+          topic: document.querySelector("#theme").textContent,
           example: bounds("#example-panel").height > 0,
           practice: bounds("#practice-panel").height > 0,
           footer: bounds("#footer").height > 0,
@@ -121,6 +145,8 @@ test("the meaning fits between its heading and hint and disabled panels disappea
         };
       });
       assert.deepEqual(state, {
+        title: language === "de-DE" ? "Französisch / Français" : "French / Français",
+        topic: language === "de-DE" ? "Wetter" : "Weather",
         example: showExample, practice: showPractice, footer: showExample || showPractice, fits: true,
       });
     }

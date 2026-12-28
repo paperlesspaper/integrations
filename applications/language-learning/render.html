@@ -485,7 +485,7 @@
         async function loadMessages(payload) {
           let result;
           if (typeof loadLanguageJson === "function") {
-            result = await loadLanguageJson(payload);
+            result = await loadLanguageJson(payload, { supported: ["en", "de"] });
           } else {
             const requested = String(payload?.meta?.language || "en").trim();
             const requestedBase = requested.split("-")[0].toLowerCase();
@@ -588,8 +588,12 @@
             }
 
             const data = await response.json();
+            const languageName =
+              messages.languageNames?.[data.targetLanguageCode] || data.targetLanguage;
             document.getElementById("language-name").textContent =
-              `${data.targetLanguage} / ${data.targetLanguageNativeName}`;
+              languageName === data.targetLanguageNativeName
+                ? languageName
+                : `${languageName} / ${data.targetLanguageNativeName}`;
             document.getElementById("date-value").textContent = formatDate(
               data.dayKey,
             );
@@ -597,7 +601,8 @@
               data.level || t("notAvailable");
             document.getElementById("part-of-speech").textContent =
               data.partOfSpeech || t("notAvailable");
-            document.getElementById("theme").textContent = data.theme || "";
+            document.getElementById("theme").textContent =
+              messages.themes?.[data.theme] || data.theme || "";
 
             const word = document.getElementById("word");
             word.textContent = data.word;
